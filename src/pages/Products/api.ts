@@ -33,8 +33,8 @@ export async function deleteProduct(id: string): Promise<void> {
   await http.delete(`/products/${id}`)
 }
 
-export async function adjustStock({ id, ...adjustment }: StockAdjustment): Promise<StockAdjustmentResult> {
-  const { data } = await http.post<StockAdjustmentResult>(`/products/${id}/stock-adjustments`, adjustment)
+export async function adjustStock({ id, ...adjustment }: StockAdjustment, requestKey: string): Promise<StockAdjustmentResult> {
+  const { data } = await http.post<StockAdjustmentResult>(`/products/${id}/stock-adjustments`, adjustment, { headers: { "Idempotency-Key": requestKey } })
   return data
 }
 
@@ -166,11 +166,12 @@ export function useDeleteProduct() {
   })
 }
 
-export function useAdjustStock() {
+// requestKey: one per opened dialog, so a second press or a retry doesn't adjust the stock twice.
+export function useAdjustStock(requestKey: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: adjustStock,
+    mutationFn: (adjustment: StockAdjustment) => adjustStock(adjustment, requestKey),
     onSuccess: ({ adjustment, product }) => {
       showAdjustedProduct(queryClient)
       if (adjustment.status === "pending") toast.success("Sent for approval; stock changes once it's approved")

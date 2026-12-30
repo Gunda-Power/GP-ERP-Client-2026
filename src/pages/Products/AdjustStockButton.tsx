@@ -21,6 +21,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { WarehouseSelect } from "@/components/WarehouseSelect"
+import { newRequestKey } from "@/lib/http"
 import { cn } from "@/lib/utils"
 import { useWarehouseName } from "@/pages/Admin/api"
 import { plainAmount, sumQuantities } from "@/pages/MoneyDocuments/lineForm"
@@ -39,7 +40,8 @@ type Mode = "add" | "remove" | "register"
 // be fewer than its units with a serial: those are removed by serial.
 export function AdjustStockButton({ product }: { product: Product }) {
   const can = useCan()
-  const adjustStock = useAdjustStock()
+  const [requestKey, setRequestKey] = useState(newRequestKey)
+  const adjustStock = useAdjustStock(requestKey)
 
   const serial = product.trackingType === "serial"
 
@@ -72,6 +74,7 @@ export function AdjustStockButton({ product }: { product: Product }) {
 
   const changeOpen = (next: boolean) => {
     if (!next) {
+      setRequestKey(newRequestKey())
       setMode("add")
       setBySerial(serial)
       setWarehouseId(null)
