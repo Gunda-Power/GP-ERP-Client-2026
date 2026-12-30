@@ -59,9 +59,7 @@ export function AccessoriesPage() {
           />
         )}
       </TopBarActions>
-      <p className="text-sm text-muted-foreground">
-        What can come in a product&apos;s box with its own serial number. Say what comes with a product on its page.
-      </p>
+
       <DataGrid
         columns={columns}
         query={accessories}
