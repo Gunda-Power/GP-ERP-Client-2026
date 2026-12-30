@@ -17,6 +17,9 @@ export type ProcurementStage =
   | "purchaseOrderApproved"
   | "cancelledAfterApproval"
   | "goodsReceivedNoteDraft"
+  | "goodsReceivedNotePending"
+  | "goodsReceivedNoteRejected"
+  | "goodsReceivedNoteApproved"
   | "goodsReceivedNoteCancelled"
   | "partiallyReceived"
   | "completed"
@@ -33,14 +36,17 @@ export const stageLabels: Record<ProcurementStage, string> = {
   purchaseOrderApproved: "Purchase order approved",
   cancelledAfterApproval: "Cancelled after approval",
   goodsReceivedNoteDraft: "Draft GRN",
+  goodsReceivedNotePending: "GRN awaiting approval",
+  goodsReceivedNoteRejected: "GRN rejected",
+  goodsReceivedNoteApproved: "GRN approved",
   goodsReceivedNoteCancelled: "GRN cancelled",
   partiallyReceived: "Partly received",
   completed: "Completed",
   completedIncomplete: "Completed (incomplete delivery)",
 }
 
-// An Approved or PO approved step is left out by the server when that document was approved automatically.
-export type ProcurementStepKey = "requisition" | "approved" | "purchaseOrder" | "poApproved" | "goodsReceivedNote" | "receiving" | "completed"
+// An Approved, PO approved or GRN approved step is left out by the server when that document was approved automatically.
+export type ProcurementStepKey = "requisition" | "approved" | "purchaseOrder" | "poApproved" | "goodsReceivedNote" | "grnApproved" | "receiving" | "completed"
 
 export const stepLabels: Record<ProcurementStepKey, string> = {
   requisition: "Requisition",
@@ -48,6 +54,7 @@ export const stepLabels: Record<ProcurementStepKey, string> = {
   purchaseOrder: "Purchase order",
   poApproved: "PO approved",
   goodsReceivedNote: "GRN created",
+  grnApproved: "GRN approved",
   receiving: "Receiving",
   completed: "Completed",
 }
@@ -128,7 +135,7 @@ export interface ProcurementOrderPage {
 }
 
 export interface ProcurementApproval {
-  document: "requisition" | "purchaseOrder"
+  document: "requisition" | "purchaseOrder" | "goodsReceivedNote"
   decision: "approved" | "rejected"
   isAutomatic: boolean
   reason: string | null

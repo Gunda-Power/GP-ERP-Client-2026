@@ -34,11 +34,11 @@ const columns = columnHelper.columns([
     cell: (info) => <div className="max-w-48 whitespace-normal tabular-nums">{info.getValue() || "—"}</div>,
   }),
   columnHelper.accessor("totalInvoices", { header: "Invoices" }),
-  columnHelper.accessor((customer) => (customer.isDormant ? "Dormant" : customer.isActive ? "Active" : "Inactive"), {
+  columnHelper.accessor((customer) => (customer.isActive ? "Active" : "Inactive"), {
     id: "activity",
     header: "Activity",
     cell: (info) => (
-      <StatusPill tone={info.getValue() === "Active" ? "good" : info.getValue() === "Dormant" ? "warn" : "neutral"} dot>
+      <StatusPill tone={info.getValue() === "Active" ? "good" : "neutral"} dot>
         {info.getValue()}
       </StatusPill>
     ),

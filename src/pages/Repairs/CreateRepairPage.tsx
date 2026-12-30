@@ -27,7 +27,7 @@ import { ProductPickerDialog, ProductThumbnail } from "@/pages/Products/ProductP
 import type { ProductRow } from "@/pages/Products/types"
 import { cn } from "@/lib/utils"
 import { newRequestKey } from "@/lib/http"
-import { fillable, optionalAmount, plainAmount, withCommas } from "@/pages/MoneyDocuments/lineForm"
+import { checkQuantity, fillable, optionalAmount, plainAmount, quantityText, sumQuantities, withCommas } from "@/pages/MoneyDocuments/lineForm"
 import { useRepairReceivedNote } from "@/pages/RepairReceivedNotes/api"
 import { canCreateRepair, customerNameOf } from "@/pages/RepairReceivedNotes/types"
 import { useCreateRepair, useRepairTechnicians } from "./api"
@@ -39,7 +39,7 @@ function guessKind(items: NoteInfo["items"]) {
   return Object.keys(repairTypeOptions).find((name) => text.includes(name.toLowerCase()) || text.includes(name.split(" ")[0]!.toLowerCase())) ?? ""
 }
 
-function valuesOf(repair: Repair): RepairValues {
+function valuesOf(repair: Repair, productsById: Map<string, ProductRow>): RepairValues {
   return {
     reportDate: repair.reportDate,
     technicianId: repair.technicianId,
@@ -53,6 +53,7 @@ function valuesOf(repair: Repair): RepairValues {
       scanned: part.units.length,
       warehouseId: part.warehouseId,
       quantity: String(part.quantity),
+      soldInFractions: productsById.get(part.productId)?.soldInFractions ?? true,
     })),
   }
 }
@@ -74,18 +75,21 @@ const schema = z.object({
   serviceCharge: optionalAmount,
   parts: z
     .array(
-      z.object({
-        productId: z.string(),
-        sku: z.string(),
-        title: z.string(),
-        // Units already scanned for this part (edit only): they come off if its warehouse changes or it gets fewer.
-        scanned: z.number(),
-        warehouseId: z
-          .number()
-          .nullable()
-          .refine((id): boolean => id !== null, "Choose the warehouse"),
-        quantity: z.string().regex(/^[1-9]\d{0,3}$/, "Whole number, 1 or more"),
-      }),
+      z
+        .object({
+          productId: z.string(),
+          sku: z.string(),
+          title: z.string(),
+          // Units already scanned for this part (edit only): they come off if its warehouse changes or it gets fewer.
+          scanned: z.number(),
+          warehouseId: z
+            .number()
+            .nullable()
+            .refine((id): boolean => id !== null, "Choose the warehouse"),
+          quantity: quantityText,
+          soldInFractions: z.boolean(),
+        })
+        .superRefine(checkQuantity),
     )
     .max(100, "Up to 100 parts"),
 })
@@ -204,10 +208,11 @@ export function RepairForm({ title, submitLabel, back, pending, note, repair, su
 
   const [pickerOpen, setPickerOpen] = useState(false)
 
+  const productsById = useMemo(() => new Map(products.data?.map((product) => [product.id, product])), [products.data])
   const form = useForm<RepairValues>({
     resolver: zodResolver(schema),
     defaultValues: repair
-      ? valuesOf(repair)
+      ? valuesOf(repair, productsById)
       : {
           // Today in the company's timezone.
           reportDate: new Date().toLocaleDateString("en-CA", { timeZone: settings?.timezone }),
@@ -232,12 +237,11 @@ export function RepairForm({ title, submitLabel, back, pending, note, repair, su
     if (!repair && firstTechnician && !form.getValues("technicianId")) form.setValue("technicianId", firstTechnician)
   }, [repair, firstTechnician, form])
 
-  const productsById = useMemo(() => new Map(products.data?.map((product) => [product.id, product])), [products.data])
 
   // What a warehouse can give now: on hand − reserved on transfers. The server checks again when saving.
   const freeIn = (productId: string, warehouseId: number | null) => {
     const level = productsById.get(productId)?.stockOnHand.find((each) => each.warehouseId === warehouseId)
-    return level ? level.onHand - level.reserved : 0
+    return level ? sumQuantities([level.onHand, -level.reserved]) : 0
   }
 
   const partsWarehouseId = warehouses?.find((warehouse) => !warehouse.isDeleted && warehouse.name === PARTS_WAREHOUSE)?.id ?? null
@@ -245,7 +249,7 @@ export function RepairForm({ title, submitLabel, back, pending, note, repair, su
   // A product appears once; change its quantity instead of adding it again.
   const addPart = (product: ProductRow) => {
     if (partValues.some((part) => part.productId === product.id)) return
-    parts.append({ productId: product.id, sku: product.sku, title: product.title, scanned: 0, warehouseId: partsWarehouseId, quantity: "1" })
+    parts.append({ productId: product.id, sku: product.sku, title: product.title, scanned: 0, warehouseId: partsWarehouseId, quantity: "1", soldInFractions: product.soldInFractions })
   }
 
   const submit = (values: RepairValues) => {
@@ -511,11 +515,11 @@ export function RepairForm({ title, submitLabel, back, pending, note, repair, su
                                     <FormControl>
                                       <Input
                                         className={cn(fillable, "w-full text-right")}
-                                        inputMode="numeric"
+                                        inputMode="decimal"
                                         aria-label="Qty"
                                         {...field}
                                         onFocus={(event) => event.currentTarget.select()}
-                                        onChange={(event) => field.onChange(event.target.value.replace(/\D/g, ""))}
+                                        onChange={(event) => field.onChange(plainAmount(event.target.value))}
                                       />
                                     </FormControl>
                                     <FormMessage />

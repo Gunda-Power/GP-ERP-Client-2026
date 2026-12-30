@@ -5,8 +5,8 @@ import { warrantyLabel } from "@/pages/Products/types"
 import { amountInWords, ssclNote, supplier, type RepairInvoice } from "./types"
 
 // The printed repair invoice: the tax invoice's layout (pages/Invoices/InvoiceDocument.tsx, the old system's
-// createTaxInvoicePDF), so customers get the same document. A draft prints as DRAFT INVOICE: it is the customer's price
-// before paying (plan D22, no separate quotation). The old service invoice printed the repair received note's items
+// createTaxInvoicePDF), so customers get the same document. A draft prints as DRAFT INVOICE (the price before the repair is
+// invoiced is its quotation, ../RepairQuotations). The old service invoice printed the repair received note's items
 // under a header of their own, then the service charge; this prints those items, then the spare parts as lines (each
 // with its units' serials and warranty, no discounts), then the service charge, and the totals of both.
 Font.register({

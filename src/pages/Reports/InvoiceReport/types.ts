@@ -1,3 +1,4 @@
+import type { CreditNoteType } from "@/pages/MoneyDocuments/CreditNotes/types"
 import type { InvoiceStatus, PaymentMethod } from "@/pages/MoneyDocuments/Invoices/types"
 
 export type InvoiceType = "sales" | "service" | "warranty"
@@ -32,9 +33,35 @@ export interface InvoiceReportRow {
   grandTotal: number
 }
 
+export interface InvoiceReportCreditNote {
+  id: number
+  creditNoteNumber: string
+  type: CreditNoteType
+  // The day it was approved.
+  date: string
+  invoiceId: number
+  invoiceNumber: string
+  customerName: string
+  // The invoice's, like its branch.
+  salesManagerName: string
+  branchName: string
+  grandTotal: number
+}
+
+interface Amounts {
+  subtotal: number
+  discount: number
+  vat: number
+  total: number
+}
+
 export interface InvoiceReport {
   rows: InvoiceReportRow[]
   totals: { invoices: number; subtotal: number; discount: number; vat: number; total: number }
   // Finalized in the period and cancelled since: not in rows or totals. Only for the default Finalized view, else null.
   cancelled: { invoices: number; total: number } | null
+  // Approved in the period on the invoices the filters choose, whenever those were finalized. Null like `cancelled`.
+  creditNotes: { rows: InvoiceReportCreditNote[]; totals: Amounts & { creditNotes: number } } | null
+  // Sales: totals less creditNotes.totals. Null like `cancelled`.
+  net: Amounts | null
 }

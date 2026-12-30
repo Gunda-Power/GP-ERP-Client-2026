@@ -7,6 +7,7 @@ import { TopBarButton } from "@/components/TopBarButton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { newRequestKey } from "@/lib/http"
 import { cn } from "@/lib/utils"
+import { sumQuantities } from "@/pages/MoneyDocuments/lineForm"
 import { useCreateGoodsReceivedNote, useOrderReceipt } from "./api"
 import { GoodsReceivedNoteStatusLabel } from "./GoodsReceivedNotesPage"
 import type { OrderReceipt } from "./types"
@@ -14,8 +15,8 @@ import type { OrderReceipt } from "./types"
 // A line's state for the whole order: what was entered on its GRN against what was ordered.
 function lineStatus({ orderedQuantity, receivedQuantity }: ReceiptLine) {
   if (receivedQuantity === 0) return { label: "Not received", colour: "text-muted-foreground" }
-  if (receivedQuantity < orderedQuantity) return { label: `Short −${orderedQuantity - receivedQuantity}`, colour: "text-status-open" }
-  if (receivedQuantity > orderedQuantity) return { label: `Excess +${receivedQuantity - orderedQuantity}`, colour: "text-status-open" }
+  if (receivedQuantity < orderedQuantity) return { label: `Short −${sumQuantities([orderedQuantity, -receivedQuantity])}`, colour: "text-status-open" }
+  if (receivedQuantity > orderedQuantity) return { label: `Excess +${sumQuantities([receivedQuantity, -orderedQuantity])}`, colour: "text-status-open" }
   return { label: "Received in full", colour: "text-status-confirmed" }
 }
 

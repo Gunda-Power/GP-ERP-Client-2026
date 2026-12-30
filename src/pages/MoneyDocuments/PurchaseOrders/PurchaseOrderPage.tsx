@@ -18,6 +18,7 @@ import { supplierAddress, supplierTelephone } from "@/pages/InternalRequisitions
 import { ProductThumbnail } from "@/pages/Products/ProductPicker"
 import { useOrderReceipt } from "@/pages/GoodsReceivedNotes/api"
 import { CreateGoodsReceivedNoteButtons, OrderReceiptSection } from "@/pages/GoodsReceivedNotes/OrderReceiptSection"
+import { isBeforeStock } from "@/pages/GoodsReceivedNotes/types"
 import { ConfirmButton } from "@/components/ConfirmButton"
 import { useApprovePurchaseOrder, useCancelPurchaseOrder, usePurchaseOrder, useRejectPurchaseOrder } from "./api"
 import { PurchaseOrderProgress, PurchaseOrderStatusLabel } from "./PurchaseOrderStatus"
@@ -84,10 +85,10 @@ export function PurchaseOrderPage() {
 
   const liveNote = receivedNote && receivedNote.status !== "cancelled" ? receivedNote : undefined
 
-  // Only a draft GRN can be cancelled; goods that were received are corrected by a supplier return (not built yet).
+  // Only a GRN with nothing in stock can be cancelled; goods that were received are corrected by a supplier return (not built yet).
   const cancelBlocked = !liveNote
     ? null
-    : liveNote.status === "draft"
+    : isBeforeStock(liveNote.status)
       ? `Cancel GRN ${liveNote.grnNumber} first.`
       : `GRN ${liveNote.grnNumber} has received goods, so this can't be cancelled. That needs a supplier return (not built yet).`
 
@@ -147,7 +148,7 @@ export function PurchaseOrderPage() {
             <TopBarButton tone="danger" icon={BanIcon} label="Cancel PO" disabled />
           </span>
         )}
-        {!isCancelled(status) && can("PURCHASE_ORDERS.CANCEL") && liveNote?.status === "draft" && (
+        {!isCancelled(status) && can("PURCHASE_ORDERS.CANCEL") && liveNote && isBeforeStock(liveNote.status) && (
           <TopBarButton to={`/goods-received-notes/${liveNote.id}`} icon={PackageOpenIcon} label={`Open ${liveNote.grnNumber}`} />
         )}
         {!isCancelled(status) && can("PURCHASE_ORDERS.CANCEL") && !cancelBlocked && (

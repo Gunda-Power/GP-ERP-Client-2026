@@ -1,9 +1,10 @@
-import { BanIcon, CheckCheckIcon, CheckIcon, PackageCheckIcon, PencilIcon, PlusIcon, ScanBarcodeIcon } from "lucide-react"
+import { BanIcon, CheckCheckIcon, CheckIcon, PackageCheckIcon, PencilIcon, PlusIcon, ScanBarcodeIcon, SendIcon, XIcon } from "lucide-react"
 import { type ReactNode } from "react"
 import { Link, useParams } from "react-router-dom"
 import { company } from "@/app/company"
 import { useCan } from "@/app/auth"
 import { useFormat } from "@/app/settings"
+import { ApprovalHistory } from "@/components/ApprovalHistory"
 import { ConfirmButton } from "@/components/ConfirmButton"
 import { DetailSkeleton } from "@/components/DetailCard"
 import { ReasonButton } from "@/components/ReasonButton"
@@ -18,21 +19,34 @@ import { supplierAddress, supplierTelephone } from "@/pages/InternalRequisitions
 import { deliverTo } from "@/pages/MoneyDocuments/PurchaseOrders/types"
 import { ProductThumbnail } from "@/pages/Products/ProductPicker"
 import {
+  useApproveGoodsReceivedNote,
   useCancelGoodsReceivedNote,
   useCompleteGoodsReceivedNote,
   useCompleteIncompleteGoodsReceivedNote,
   useGoodsReceivedNote,
   useMarkPartiallyCompleted,
+  useRejectGoodsReceivedNote,
+  useSubmitGoodsReceivedNote,
 } from "./api"
 import { GoodsReceivedNoteStatusLabel } from "./GoodsReceivedNotesPage"
-import { balanceLabel, isReceiving, type GoodsReceivedNoteStatus } from "./types"
+import { balanceLabel, isBeforeStock, isReceiving, type GoodsReceivedNote, type GoodsReceivedNoteStatus } from "./types"
 
 // Same colours as the status label.
 function statusBand(status: GoodsReceivedNoteStatus) {
   if (status === "completed" || status === "completedIncomplete") return "bg-status-done"
-  if (status === "cancelled") return "bg-destructive"
+  if (status === "cancelled" || status === "rejected") return "bg-destructive"
+  if (status === "approved") return "bg-status-confirmed"
   if (status === "draft") return "bg-muted-foreground"
   return "bg-status-open"
+}
+
+// What has to happen before the goods can go into stock; null when nothing does.
+function approvalHint({ status, needsApproval }: GoodsReceivedNote) {
+  if (needsApproval) return "Nothing is in stock yet. Once what arrived is entered, submit this GRN for approval."
+  if (status === "pending") return "Waiting for approval. Nothing is in stock yet."
+  if (status === "approved") return "Approved. Nothing is in stock until it is marked partially completed or completed."
+  if (status === "rejected") return "Rejected: the reason is in the approval history below. Edit a delivery, then submit it again."
+  return null
 }
 
 const backCardClass = "absolute inset-x-0 top-0 h-14 overflow-hidden rounded-2xl shadow-md shadow-primary/20"
@@ -43,8 +57,9 @@ const glassEdgeClass =
   "pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-primary/60 to-transparent"
 
 // One order's GRN: every order line with what has arrived over its deliveries (short or excess), the serials still to
-// add, and each delivery. While it is a draft or partially completed its deliveries are entered and edited, then it is
-// marked partially completed (goods into stock) and completed. Only a draft is cancelled; there is no approval.
+// add, and each delivery. Until it is completed its deliveries are entered and edited. The draft is submitted and approved
+// once (when GRNs need approval), then marked partially completed (goods into stock) and completed. It is cancelled only
+// while nothing is in stock.
 export function GoodsReceivedNotePage() {
   const { id = "" } = useParams()
   const addressCountry = useAddressCountry()
@@ -53,6 +68,9 @@ export function GoodsReceivedNotePage() {
   const { data: note, isPending, isError, error } = useGoodsReceivedNote(id)
   const branchName = useBranchName(note?.branchId)
   const { data: warehouses } = useWarehouses()
+  const submit = useSubmitGoodsReceivedNote()
+  const approve = useApproveGoodsReceivedNote()
+  const reject = useRejectGoodsReceivedNote()
   const markPartiallyCompleted = useMarkPartiallyCompleted()
   const complete = useCompleteGoodsReceivedNote()
   const completeIncomplete = useCompleteIncompleteGoodsReceivedNote()
@@ -88,7 +106,10 @@ export function GoodsReceivedNotePage() {
 
   const canEdit = receiving && can("GOODS_RECEIVED_NOTES.EDIT")
 
-  const canComplete = receiving && can("GOODS_RECEIVED_NOTES.COMPLETE")
+  // The server refuses too until it is approved.
+  const mayGoIntoStock = status === "approved" || status === "partiallyCompleted" || (status === "draft" && !note.needsApproval)
+
+  const canComplete = mayGoIntoStock && can("GOODS_RECEIVED_NOTES.COMPLETE")
 
   const hasEntered = note.deliveries.length > 0
 
@@ -129,6 +150,39 @@ export function GoodsReceivedNotePage() {
       <TopBarActions>
         <BackButton to="/goods-received-notes" label="Goods received notes" />
         {canEdit && <TopBarButton to={`/goods-received-notes/${note.id}/deliveries/new`} icon={PlusIcon} label="Enter delivery" />}
+        {note.needsApproval && canEdit && hasEntered && (
+          <ConfirmButton
+            icon={SendIcon}
+            label="Submit for approval"
+            primary
+            title={`Submit ${number} for approval?`}
+            description="Check the quantities and the warehouse first: changing them later means submitting it again."
+            pending={submit.isPending}
+            onConfirm={(close) => submit.mutate(note.id, { onSuccess: close })}
+          />
+        )}
+        {status === "pending" && can("GOODS_RECEIVED_NOTES.APPROVE") && (
+          <ConfirmButton
+            icon={CheckIcon}
+            label="Approve"
+            primary
+            title={`Approve ${number}?`}
+            description="Its goods can go into stock after this."
+            pending={approve.isPending}
+            onConfirm={(close) => approve.mutate(note.id, { onSuccess: close })}
+          />
+        )}
+        {status === "pending" && can("GOODS_RECEIVED_NOTES.REJECT") && (
+          <ReasonButton
+            icon={XIcon}
+            label="Reject"
+            title={`Reject ${number}?`}
+            description="It goes back to whoever can edit it, who can change it and submit it again."
+            destructive
+            pending={reject.isPending}
+            onConfirm={(reason, close) => reject.mutate({ id: note.id, reason }, { onSuccess: close })}
+          />
+        )}
         {canComplete && hasNotInStock && (
           <ConfirmButton
             icon={PackageCheckIcon}
@@ -160,7 +214,7 @@ export function GoodsReceivedNotePage() {
             onConfirm={(reason, close) => completeIncomplete.mutate({ id: note.id, reason }, { onSuccess: close })}
           />
         )}
-        {status === "draft" && can("GOODS_RECEIVED_NOTES.CANCEL") && (
+        {isBeforeStock(status) && can("GOODS_RECEIVED_NOTES.CANCEL") && (
           <ReasonButton
             icon={BanIcon}
             label="Cancel GRN"
@@ -337,6 +391,7 @@ export function GoodsReceivedNotePage() {
       </Card>
       <Card className="gap-3 p-5 text-sm shadow-card">
         <h2 className="text-base font-semibold">Deliveries</h2>
+        {approvalHint(note) && <p className="text-muted-foreground">{approvalHint(note)}</p>}
         {!hasEntered && <p className="text-muted-foreground">No delivery entered yet.</p>}
         <ol className="divide-y">
           {note.deliveries.map((delivery) => (
@@ -376,6 +431,7 @@ export function GoodsReceivedNotePage() {
           ))}
         </ol>
       </Card>
+      <ApprovalHistory approvals={note.approvals} />
     </div>
   )
 }

@@ -7,6 +7,19 @@ import type { ProductRow } from "@/pages/Products/types"
 export const fillable = "border-primary/30 bg-primary/5 dark:bg-primary/10"
 export const optionalAmount = z.string().regex(/^(\d+(\.\d{1,2})?)?$/, "Enter an amount, e.g. 1250.50")
 
+// A quantity above 0. Only a product sold in fractions may have decimals: checkQuantity.
+export const quantityText = z.string().regex(/^(?=.*[1-9])\d{1,6}(\.\d{1,2})?$/, "More than 0, at most 2 decimals")
+
+/** Refuses part of a unit of a product sold in whole units, as the server does (assertQuantityFits). */
+
+export function checkQuantity(line: { quantity: string; soldInFractions: boolean }, ctx: z.RefinementCtx) {
+  if (!line.soldInFractions && !Number.isInteger(Number(line.quantity))) ctx.addIssue({ code: "custom", path: ["quantity"], message: "Sold in whole units" })
+}
+
+/** Adds quantities without JavaScript's decimal errors: 0.1 + 0.2 is 0.3. */
+
+export const sumQuantities = (quantities: number[]) => quantities.reduce((sum, quantity) => sum + Math.round(quantity * 100), 0) / 100
+
 // Half-up to 2 decimals, like the server's calculation version 1.
 const round = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
 
@@ -22,7 +35,8 @@ export interface LineValues {
 // order, repair invoice and warranty invoice forms still use it, until each moves to version 2 (preview.ts).
 export function lineAmounts(line: LineValues, vatRate: number) {
   const unitPrice = line.specialPrice === "" ? line.price : Number(line.specialPrice)
-  const subtotal = round(unitPrice * (Number(line.quantity) || 0))
+  // In whole cents × hundredths of a unit: 1.5 × 99.99 is 149.985 exactly, which JavaScript's decimals miss.
+  const subtotal = Math.round((Math.round(unitPrice * 100) * Math.round((Number(line.quantity) || 0) * 100)) / 100) / 100
   const value = Number(line.discount) || 0
   const discount = round(line.discountType === "percentage" ? (subtotal * value) / 100 : value)
   const tax = round(((subtotal - discount) * vatRate) / 100)
@@ -37,12 +51,15 @@ export const lineSchema = z
     sku: z.string(),
     description: z.string(),
     price: z.number(),
-    quantity: z.string().regex(/^[1-9]\d*$/, "At least 1"),
+    quantity: quantityText,
+    // Product.soldInFractions; true when the product isn't in the list, so the server decides.
+    soldInFractions: z.boolean(),
     specialPrice: optionalAmount,
     discount: optionalAmount,
     discountType: z.enum(["percentage", "fixed"]),
   })
   .superRefine((line, ctx) => {
+    checkQuantity(line, ctx)
     if (line.discountType === "percentage" && Number(line.discount) > 100) {
       ctx.addIssue({ code: "custom", path: ["discount"], message: "Up to 100%" })
     } else if (line.discountType === "fixed") {
@@ -62,6 +79,7 @@ export function newLine(product: ProductRow): FormLine {
     description: product.title,
     price: product.price,
     quantity: "1",
+    soldInFractions: product.soldInFractions,
     specialPrice: "",
     discount: "",
     discountType: "percentage",

@@ -100,6 +100,11 @@ export function RepairInvoicePage() {
 
   const isConfirmed = status === "paymentConfirmed" || status === "creditConfirmed"
 
+  const isFree = invoice.grandTotal === 0
+
+  // As the server (canFinalize): a free one from its draft, the others once their payment or credit is confirmed.
+  const canFinalize = isConfirmed || (isDraft && isFree)
+
   const isCredit = invoice.paymentMethod === "credit"
 
   // The printed date: the day it was finalized (a draft: the day it was made), in the company's timezone.
@@ -133,7 +138,8 @@ export function RepairInvoicePage() {
       <TopBarActions>
         <BackButton to="/repair-invoices" label="Repair invoices" />
         {isDraft && can("REPAIR_INVOICES.EDIT") && <TopBarButton to={`/repair-invoices/${invoice.id}/edit`} icon={PencilIcon} label="Edit" />}
-        {isDraft && can("REPAIR_INVOICES.CONFIRM_PAYMENT") && (
+        {/* A 0.00 invoice has nothing to pay, so nothing to confirm. */}
+        {isDraft && !isFree && can("REPAIR_INVOICES.CONFIRM_PAYMENT") && (
           <ConfirmAction
             icon={CheckIcon}
             label="Confirm payment"
@@ -145,7 +151,7 @@ export function RepairInvoicePage() {
             onConfirm={(close) => confirmPayment.mutate(invoice.id, { onSuccess: close })}
           />
         )}
-        {isDraft && can("REPAIR_INVOICES.CONFIRM_CREDIT") && (
+        {isDraft && !isFree && can("REPAIR_INVOICES.CONFIRM_CREDIT") && (
           <ConfirmAction
             icon={BadgeCheckIcon}
             label="Confirm credit"
@@ -173,7 +179,7 @@ export function RepairInvoicePage() {
             title={`Cancel ${number}?`}
             description={
               status !== "finalized"
-                ? "The invoice is cancelled and the repair can be invoiced again."
+                ? `The invoice is cancelled and the repair can be invoiced again.${invoice.quotation ? " Its quotation stays invoiced: make a new one if the customer needs it." : ""}`
                 : `The invoice is cancelled and repair ${repair.repairNumber} goes back to completed, to be invoiced again. The spare parts stay used.`
             }
             destructive
@@ -181,7 +187,7 @@ export function RepairInvoicePage() {
             onConfirm={(reason, close) => cancel.mutate({ id: invoice.id, reason }, { onSuccess: close })}
           />
         )}
-        {isConfirmed && can("REPAIR_INVOICES.FINALIZE") && (
+        {canFinalize && can("REPAIR_INVOICES.FINALIZE") && (
           <ConfirmButton
             icon={CheckIcon}
             label="Finalize"
@@ -209,6 +215,7 @@ export function RepairInvoicePage() {
           {isDraft ? "Draft repair invoice" : "Repair invoice"} {number}
         </h1>
         <div className="flex flex-wrap gap-2">
+          {isFree && <StatusPill>Free repair</StatusPill>}
           {note.isNonGp && <StatusPill>Bought elsewhere (non-GP)</StatusPill>}
           <StatusPill tone={statusTones[status]} dot>
             {statusLabels[status]}
@@ -217,8 +224,8 @@ export function RepairInvoicePage() {
       </div>
       {isDraft && (
         <p className="text-sm text-muted-foreground">
-          A draft: its PDF is the customer&apos;s price. Confirm the payment once paid, or the credit, then finalize it; the item then goes
-          back to the customer.
+          A draft. {isFree ? "It is free, so there is nothing to confirm: finalize it" : "Confirm the payment once paid, or the credit, then finalize it"}; the item
+          then goes back to the customer.
         </p>
       )}
       {/* Laid out like the printed tax invoice. */}
@@ -411,6 +418,13 @@ export function RepairInvoicePage() {
             {` · reported ${format.date(repair.reportDate)}`}
             {repair.completedAt && ` · completed ${format.dateTime(repair.completedAt)}`}
           </Info>
+          {invoice.quotation && (
+            <Info label="Quotation">
+              <DocumentLink permission="REPAIR_QUOTATIONS.VIEW" to={`/repair-quotations/${invoice.quotation.id}`}>
+                {invoice.quotation.quotationNumber}
+              </DocumentLink>
+            </Info>
+          )}
           <Info label="Technician">{repair.technician.name}</Info>
           <Info label="Item received">{format.dateTime(note.receivedAt)}</Info>
           {note.isNonGp && note.customerName !== customer.name && (

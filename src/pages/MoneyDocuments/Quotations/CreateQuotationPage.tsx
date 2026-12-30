@@ -165,6 +165,7 @@ export function QuotationForm({ title, submitLabel, back, pending, salesManagers
     }
   })
   const source = quotation ?? copyOf
+  const productsById = useMemo(() => new Map(products.data?.map((product) => [product.id, product])), [products.data])
   const form = useForm<QuotationValues>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -188,6 +189,7 @@ export function QuotationForm({ title, submitLabel, back, pending, salesManagers
           description: item.description,
           price: copy ? (products.data?.find((product) => product.id === item.productId)?.price ?? item.unitPrice) : (item.listPrice ?? item.unitPrice),
           quantity: String(item.quantity),
+          soldInFractions: productsById.get(item.productId)?.soldInFractions ?? true,
           specialPrice: hasSpecialPrice(item) ? String(item.unitPrice) : "",
           discount: item.discountType === "none" ? "" : String(item.discountValue),
           discountType: item.discountType === "fixed" ? "fixed" : "percentage",
@@ -197,7 +199,6 @@ export function QuotationForm({ title, submitLabel, back, pending, salesManagers
   const lineValues = useWatch({ control: form.control, name: "lines" })
   const customerId = useWatch({ control: form.control, name: "customerId" })
   const salesManagerId = useWatch({ control: form.control, name: "salesManagerId" })
-  const productsById = useMemo(() => new Map(products.data?.map((product) => [product.id, product])), [products.data])
   // The optional details show only once added (or when an edited quotation already has them).
   const [visibleExtras, setVisibleExtras] = useState<Set<Extra>>(
     () =>

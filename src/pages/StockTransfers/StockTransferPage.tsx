@@ -27,6 +27,7 @@ import { ApprovalHistory } from "@/components/ApprovalHistory"
 import { ReasonButton } from "@/components/ReasonButton"
 import { ProductThumbnail } from "@/pages/Products/ProductPicker"
 import { ConfirmButton } from "@/components/ConfirmButton"
+import { sumQuantities } from "@/pages/MoneyDocuments/lineForm"
 import { useApproveStockTransfer, useCancelStockTransfer, useRejectStockTransfer, useStockTransfer } from "./api"
 import { canShip, inTransit, isCancellable, isEditable, statusLabels, toSend, type StockTransfer } from "./types"
 
@@ -108,7 +109,7 @@ export function StockTransferPage() {
 
   const { status, stockTransferNumber: number } = transfer
 
-  const total = (figure: (item: StockTransfer["items"][number]) => number) => transfer.items.reduce((sum, item) => sum + figure(item), 0)
+  const total = (figure: (item: StockTransfer["items"][number]) => number) => sumQuantities(transfer.items.map(figure))
 
   const unitsToSend = total(toSend)
 

@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { newRequestKey } from "@/lib/http"
 import { useWarehouseName } from "@/pages/Admin/api"
+import { plainAmount, sumQuantities } from "@/pages/MoneyDocuments/lineForm"
+import { useProducts } from "@/pages/Products/api"
 import { useSendShipment, useStockTransfer } from "./api"
 import { inTransit, toSend, type BatchInput, type StockTransfer, type StockTransferItem } from "./types"
 
@@ -95,6 +97,8 @@ export function TransferBatchForm({ mode, transfer, pending, onSave }: TransferB
   const from = useWarehouseName(transfer.fromWarehouseId) ?? "…"
   const to = useWarehouseName(transfer.toWarehouseId) ?? "…"
 
+  const { data: products } = useProducts()
+
   const key = draftKey(mode, transfer.id)
 
   const [counts, setCounts] = useState(() => readDraft(key).counts)
@@ -114,15 +118,19 @@ export function TransferBatchForm({ mode, transfer, pending, onSave }: TransferB
   const countOf = (item: StockTransferItem) => counts[item.id] ?? ""
 
   // How many of the line move now: the typed count (0 if not a number).
-  const quantityOf = (item: StockTransferItem) => (/^\d+$/.test(countOf(item)) ? Number(countOf(item)) : 0)
+  const quantityOf = (item: StockTransferItem) => (/^\d{1,6}(\.\d{1,2})?$/.test(countOf(item)) ? Number(countOf(item)) : 0)
 
   const setCount = (item: StockTransferItem, count: string) => setCounts((all) => ({ ...all, [item.id]: count }))
 
   const tooMany = lines.filter((item) => quantityOf(item) > leftOf(item))
 
+  const notWhole = lines.filter(
+    (item) => !Number.isInteger(quantityOf(item)) && !(products?.find((product) => product.id === item.productId)?.soldInFractions ?? true),
+  )
+
   const chosen = lines.filter((item) => quantityOf(item) > 0)
 
-  const units = chosen.reduce((sum, item) => sum + quantityOf(item), 0)
+  const units = sumQuantities(chosen.map(quantityOf))
 
   const save = () =>
     onSave(
@@ -191,11 +199,11 @@ export function TransferBatchForm({ mode, transfer, pending, onSave }: TransferB
                     <Input
                       aria-label={`How many ${item.product.sku}`}
                       className="h-12 w-28"
-                      inputMode="numeric"
+                      inputMode="decimal"
                       placeholder="0"
                       value={countOf(item)}
                       onFocus={(event) => event.currentTarget.select()}
-                      onChange={(event) => setCount(item, event.target.value.replace(/\D/g, ""))}
+                      onChange={(event) => setCount(item, plainAmount(event.target.value))}
                     />
                     <Button type="button" variant="outline" className="h-12" onClick={() => setCount(item, String(left))}>
                       All {left}
@@ -209,12 +217,15 @@ export function TransferBatchForm({ mode, transfer, pending, onSave }: TransferB
             <Label htmlFor="batch-remarks">Remarks</Label>
             <Input id="batch-remarks" value={remarks} maxLength={2000} onChange={(event) => setRemarks(event.target.value)} placeholder={words.example} />
           </div>
+          {notWhole.length > 0 && (
+            <p className="text-sm text-destructive">Sold in whole units: {notWhole.map((item) => item.product.sku).join(", ")}</p>
+          )}
           {tooMany.length > 0 && (
             <p className="text-sm text-destructive">
               More than is {words.left}: {tooMany.map((item) => item.product.sku).join(", ")}
             </p>
           )}
-          <Button className="h-12 w-full" disabled={pending || units === 0 || tooMany.length > 0} onClick={() => setConfirming(true)}>
+          <Button className="h-12 w-full" disabled={pending || units === 0 || tooMany.length > 0 || notWhole.length > 0} onClick={() => setConfirming(true)}>
             <SaveIcon />
             {units === 0 ? `Nothing chosen to ${words.button.toLowerCase()}` : `${words.button} ${units} unit(s)`}
           </Button>

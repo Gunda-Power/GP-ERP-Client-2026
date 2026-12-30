@@ -16,6 +16,9 @@ import { statusLabels, type GoodsReceivedNoteStatus, type GoodsReceivedNoteSumma
 
 const statusColours: Record<GoodsReceivedNoteStatus, string> = {
   draft: "text-muted-foreground",
+  pending: "text-status-open",
+  approved: "text-status-confirmed",
+  rejected: "text-destructive",
   partiallyCompleted: "text-status-open",
   completed: "text-status-confirmed",
   completedIncomplete: "text-status-confirmed",

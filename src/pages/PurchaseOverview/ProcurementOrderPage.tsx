@@ -24,7 +24,13 @@ import { statusLabels as goodsReceivedNoteStatusLabels } from "@/pages/GoodsRece
 import { statusLabels as requisitionStatusLabels } from "@/pages/InternalRequisitions/types"
 import { isCancelled as isPurchaseOrderCancelled, statusLabels as purchaseOrderStatusLabels } from "@/pages/MoneyDocuments/PurchaseOrders/types"
 import { useProcurementOrder } from "./api"
-import { stageLabels, withStepLabels, type ProcurementOrder } from "./types"
+import { stageLabels, withStepLabels, type ProcurementApproval, type ProcurementOrder } from "./types"
+
+const approvalLabels: Record<ProcurementApproval["document"], string> = {
+  requisition: "Requisition",
+  purchaseOrder: "Purchase order",
+  goodsReceivedNote: "Goods received note",
+}
 
 // Red once stopped, green when every step is done, blue while under way: the bar's own colours.
 function stageTone(order: ProcurementOrder): PillTone {
@@ -193,7 +199,7 @@ export function ProcurementOrderPage() {
           <DetailCard title="Approvals" icon={BadgeCheckIcon} tone="rose" single>
             {order.approvals.length > 0 ? (
               order.approvals.map((approval, index) => (
-                <Field key={index} label={approval.document === "requisition" ? "Requisition" : "Purchase order"}>
+                <Field key={index} label={approvalLabels[approval.document]}>
                   <span className={approval.decision === "approved" ? "text-status-confirmed" : "text-destructive"}>
                     {approval.decision === "approved" ? "Approved" : "Rejected"}
                     {approval.isAutomatic && " automatically"}

@@ -19,13 +19,14 @@ import { newRequestKey } from "@/lib/http"
 import { useWarehouseName } from "@/pages/Admin/api"
 import { useInvoice } from "@/pages/MoneyDocuments/Invoices/api"
 import type { Invoice } from "@/pages/MoneyDocuments/Invoices/types"
+import { checkQuantity, plainAmount, quantityText, sumQuantities } from "@/pages/MoneyDocuments/lineForm"
 import { useProducts } from "@/pages/Products/api"
 import { ProductPickerDialog, ProductThumbnail } from "@/pages/Products/ProductPicker"
 import type { ProductRow } from "@/pages/Products/types"
 import { useCreateStockTransfer } from "./api"
 import type { NewStockTransfer, StockTransfer } from "./types"
 
-function linesOfTransfer(transfer: StockTransfer): Line[] {
+function linesOfTransfer(transfer: StockTransfer, productsById: Map<string, ProductRow>): Line[] {
   return transfer.items.map((item) => ({
     productId: item.productId,
     sku: item.product.sku,
@@ -33,16 +34,17 @@ function linesOfTransfer(transfer: StockTransfer): Line[] {
     invoiceId: item.invoiceId,
     invoiceNumber: item.invoice?.invoiceNumber ?? null,
     quantity: String(item.quantity),
+    soldInFractions: productsById.get(item.productId)?.soldInFractions ?? true,
   }))
 }
 
 // One line per product of the invoice (its lines added up), each moving everything the invoice sold of it.
-function linesOfInvoice(invoice: Invoice): Line[] {
+function linesOfInvoice(invoice: Invoice, productsById: Map<string, ProductRow>): Line[] {
   const lines = new Map<string, Line>()
 
   for (const item of invoice.items) {
     const line = lines.get(item.productId)
-    const quantity = Number(line?.quantity ?? 0) + item.quantity
+    const quantity = sumQuantities([Number(line?.quantity ?? 0), item.quantity])
     lines.set(item.productId, {
       productId: item.productId,
       sku: item.product.sku,
@@ -50,6 +52,7 @@ function linesOfInvoice(invoice: Invoice): Line[] {
       invoiceId: invoice.id,
       invoiceNumber: invoice.invoiceNumber,
       quantity: String(quantity),
+      soldInFractions: productsById.get(item.productId)?.soldInFractions ?? true,
     })
   }
 
@@ -65,15 +68,18 @@ const schema = z
     remarks: z.string().max(2000, "Up to 2,000 characters"),
     lines: z
       .array(
-        z.object({
-          productId: z.string(),
-          sku: z.string(),
-          title: z.string(),
-          // A line that moves this invoice's committed stock; null moves available stock.
-          invoiceId: z.number().nullable(),
-          invoiceNumber: z.string().nullable(),
-          quantity: z.string().regex(/^[1-9]\d{0,5}$/, "Whole number, 1 or more"),
-        }),
+        z
+          .object({
+            productId: z.string(),
+            sku: z.string(),
+            title: z.string(),
+            // A line that moves this invoice's committed stock; null moves available stock.
+            invoiceId: z.number().nullable(),
+            invoiceNumber: z.string().nullable(),
+            quantity: quantityText,
+            soldInFractions: z.boolean(),
+          })
+          .superRefine(checkQuantity),
       )
       .min(1, "Add at least one product")
       .max(200, "Up to 200 products"),
@@ -173,6 +179,7 @@ function CreateForInvoice({ invoiceId, pending, onSubmit }: { invoiceId: string;
 export function StockTransferForm({ title, submitLabel, back, pending, transfer, invoice, onSubmit }: StockTransferFormProps) {
   const products = useProducts()
   const [pickerOpen, setPickerOpen] = useState(false)
+  const productsById = useMemo(() => new Map(products.data?.map((product) => [product.id, product])), [products.data])
   const form = useForm<StockTransferValues>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -180,14 +187,13 @@ export function StockTransferForm({ title, submitLabel, back, pending, transfer,
       fromWarehouseId: transfer?.fromWarehouseId ?? invoice?.serialPicks.find((pick) => pick.serialItem.warehouseId !== null)?.serialItem.warehouseId ?? null,
       toWarehouseId: transfer?.toWarehouseId ?? null,
       remarks: transfer?.remarks ?? "",
-      lines: transfer ? linesOfTransfer(transfer) : invoice ? linesOfInvoice(invoice) : [],
+      lines: transfer ? linesOfTransfer(transfer, productsById) : invoice ? linesOfInvoice(invoice, productsById) : [],
     },
   })
   const lines = useFieldArray({ control: form.control, name: "lines" })
   const lineValues = useWatch({ control: form.control, name: "lines" })
   const fromWarehouseId = useWatch({ control: form.control, name: "fromWarehouseId" })
   const fromName = useWarehouseName(fromWarehouseId)
-  const productsById = useMemo(() => new Map(products.data?.map((product) => [product.id, product])), [products.data])
 
   // What the line can take from the source as stock is now: its free stock (on hand − reserved on transfers). A
   // pending transfer being edited already holds its own lines' stock there, so that counts as free for it. The server
@@ -198,7 +204,7 @@ export function StockTransferForm({ title, submitLabel, back, pending, transfer,
       transfer?.status === "pending" && transfer.fromWarehouseId === fromWarehouseId
         ? (transfer.items.find((item) => item.productId === line.productId && item.invoiceId === line.invoiceId)?.quantity ?? 0)
         : 0
-    return (level ? level.onHand - level.reserved : 0) + held
+    return sumQuantities([level?.onHand ?? 0, -(level?.reserved ?? 0), held])
   }
 
   const linesError = form.formState.errors.lines?.message ?? form.formState.errors.lines?.root?.message
@@ -206,7 +212,7 @@ export function StockTransferForm({ title, submitLabel, back, pending, transfer,
   // A product appears once (and once more per invoice); change its quantity instead of adding it again.
   const addProduct = (product: ProductRow) => {
     if (lineValues.some((line) => line.productId === product.id && line.invoiceId === null)) return
-    lines.append({ productId: product.id, sku: product.sku, title: product.title, invoiceId: null, invoiceNumber: null, quantity: "1" })
+    lines.append({ productId: product.id, sku: product.sku, title: product.title, invoiceId: null, invoiceNumber: null, quantity: "1", soldInFractions: product.soldInFractions })
   }
 
   const submit = (values: StockTransferValues) =>
@@ -332,7 +338,7 @@ export function StockTransferForm({ title, submitLabel, back, pending, transfer,
                           render={({ field }) => (
                             <FormItem>
                               <FormControl>
-                                <Input className="w-24" inputMode="numeric" {...field} onFocus={(event) => event.currentTarget.select()} onChange={(event) => field.onChange(event.target.value.replace(/\D/g, ""))} />
+                                <Input className="w-24" inputMode="decimal" {...field} onFocus={(event) => event.currentTarget.select()} onChange={(event) => field.onChange(plainAmount(event.target.value))} />
                               </FormControl>
                               <FormMessage />
                             </FormItem>

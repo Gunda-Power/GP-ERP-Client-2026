@@ -16,6 +16,7 @@ import {
   type LineInput,
   type VatMethod,
 } from "../src/pages/MoneyDocuments/documentAmounts.ts"
+import { creditForAmount, creditForQuantity, leftToCredit, type CreditFigures } from "../src/pages/MoneyDocuments/creditAmounts.ts"
 
 interface CaseLine {
   quantity: number
@@ -44,7 +45,7 @@ const hundredths = (text: string) => {
 }
 
 const toInput = (line: CaseLine): LineInput => ({
-  quantity: BigInt(line.quantity),
+  quantity: hundredths(String(line.quantity)),
   unitPrice: hundredths(line.unitPrice),
   discountType: line.discountType,
   discountValue: hundredths(line.discountValue),
@@ -85,8 +86,33 @@ describe("worked examples", () => {
   }
 })
 
+describe("credit notes", () => {
+  // 3 units at 100.01, 10.00 off, 18% VAT.
+  const charged: CreditFigures = { quantity: 3n, subtotal: 30003n, discount: 1000n, vat: 5221n, total: 34224n }
+  const nothing: CreditFigures = { quantity: 0n, subtotal: 0n, discount: 0n, vat: 0n, total: 0n }
+  const add = (a: CreditFigures, b: CreditFigures): CreditFigures => ({
+    quantity: a.quantity + b.quantity,
+    subtotal: a.subtotal + b.subtotal,
+    discount: a.discount + b.discount,
+    vat: a.vat + b.vat,
+    total: a.total + b.total,
+  })
+
+  it("units returned one by one give back exactly what was charged", () => {
+    let credited = nothing
+    for (let unit = 0; unit < 3; unit += 1) credited = add(credited, creditForQuantity(leftToCredit(charged, credited), 1n))
+    assert.deepEqual(credited, charged)
+  })
+  it("an amount, then the rest, gives back exactly what was charged", () => {
+    const first = creditForAmount(charged, 10000n)
+    assert.equal(first.total, 10000n)
+    const rest = leftToCredit(charged, first)
+    assert.deepEqual({ ...add(first, creditForAmount(rest, rest.total)), quantity: 3n }, charged)
+  })
+})
+
 describe("same as the server's copy", () => {
-  for (const name of ["documentAmounts.ts", "documentAmounts.cases.json"]) {
+  for (const name of ["documentAmounts.ts", "documentAmounts.cases.json", "creditAmounts.ts"]) {
     it(name, (context) => {
       if (!existsSync(serverFile(name))) return context.skip("GP-ERP-Server isn't beside this repo")
       assert.equal(read(clientFile(name)), read(serverFile(name)), `src/pages/MoneyDocuments/${name} differs from the server's copy`)

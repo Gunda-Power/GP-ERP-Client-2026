@@ -56,6 +56,8 @@ export interface Product {
   stockVersion: number
   additionalInfo: string | null
   trackingType: TrackingType
+  // Quantities may have 2 decimals (1.5 m of cable). Only a product counted by quantity.
+  soldInFractions: boolean
   createdBy: string | null
   createdAt: string
   modifiedBy: string | null
@@ -84,6 +86,7 @@ export const productRowFields = [
   "stockOnHand",
   "stockVersion",
   "trackingType",
+  "soldInFractions",
   "isDeleted",
 ] as const satisfies readonly (keyof Product)[]
 
@@ -102,6 +105,7 @@ export type NewProduct = Pick<Product, "sku" | "title" | "categoryId" | "warrant
       | "price"
       | "cost"
       | "vatRate"
+      | "soldInFractions"
       | "additionalInfo"
     >
   >
@@ -163,6 +167,7 @@ export interface StockMovement {
   remarks: string | null
   invoiceId: number | null
   goodsReceivedNoteId: number | null
+  creditNoteId: number | null
   stockTransferId: number | null
   creator: { id: string; name: string } | null
   createdAt: string

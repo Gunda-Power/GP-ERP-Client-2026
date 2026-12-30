@@ -42,6 +42,10 @@ const CreateInternalRequisitionPage = lazy(() => import("@/pages/InternalRequisi
 const EditInternalRequisitionPage = lazy(() => import("@/pages/InternalRequisitions/EditInternalRequisitionPage").then((m) => ({ default: m.EditInternalRequisitionPage })))
 const InternalRequisitionPage = lazy(() => import("@/pages/InternalRequisitions/InternalRequisitionPage").then((m) => ({ default: m.InternalRequisitionPage })))
 const InternalRequisitionsPage = lazy(() => import("@/pages/InternalRequisitions/InternalRequisitionsPage").then((m) => ({ default: m.InternalRequisitionsPage })))
+const CreateCreditNotePage = lazy(() => import("@/pages/MoneyDocuments/CreditNotes/CreateCreditNotePage").then((m) => ({ default: m.CreateCreditNotePage })))
+const CreditNotePage = lazy(() => import("@/pages/MoneyDocuments/CreditNotes/CreditNotePage").then((m) => ({ default: m.CreditNotePage })))
+const CreditNotesPage = lazy(() => import("@/pages/MoneyDocuments/CreditNotes/CreditNotesPage").then((m) => ({ default: m.CreditNotesPage })))
+const EditCreditNotePage = lazy(() => import("@/pages/MoneyDocuments/CreditNotes/EditCreditNotePage").then((m) => ({ default: m.EditCreditNotePage })))
 const CreatePurchaseOrderPage = lazy(() => import("@/pages/MoneyDocuments/PurchaseOrders/CreatePurchaseOrderPage").then((m) => ({ default: m.CreatePurchaseOrderPage })))
 const EditPurchaseOrderPage = lazy(() => import("@/pages/MoneyDocuments/PurchaseOrders/EditPurchaseOrderPage").then((m) => ({ default: m.EditPurchaseOrderPage })))
 const PurchaseOrderPage = lazy(() => import("@/pages/MoneyDocuments/PurchaseOrders/PurchaseOrderPage").then((m) => ({ default: m.PurchaseOrderPage })))
@@ -65,6 +69,10 @@ const RepairsPage = lazy(() => import("@/pages/Repairs/RepairsPage").then((m) =>
 const CreateRepairPage = lazy(() => import("@/pages/Repairs/CreateRepairPage").then((m) => ({ default: m.CreateRepairPage })))
 const EditRepairPage = lazy(() => import("@/pages/Repairs/EditRepairPage").then((m) => ({ default: m.EditRepairPage })))
 const RepairPage = lazy(() => import("@/pages/Repairs/RepairPage").then((m) => ({ default: m.RepairPage })))
+const RepairQuotationsPage = lazy(() => import("@/pages/MoneyDocuments/RepairQuotations/RepairQuotationsPage").then((m) => ({ default: m.RepairQuotationsPage })))
+const CreateRepairQuotationPage = lazy(() => import("@/pages/MoneyDocuments/RepairQuotations/CreateRepairQuotationPage").then((m) => ({ default: m.CreateRepairQuotationPage })))
+const EditRepairQuotationPage = lazy(() => import("@/pages/MoneyDocuments/RepairQuotations/EditRepairQuotationPage").then((m) => ({ default: m.EditRepairQuotationPage })))
+const RepairQuotationPage = lazy(() => import("@/pages/MoneyDocuments/RepairQuotations/RepairQuotationPage").then((m) => ({ default: m.RepairQuotationPage })))
 const RepairInvoicesPage = lazy(() => import("@/pages/MoneyDocuments/RepairInvoices/RepairInvoicesPage").then((m) => ({ default: m.RepairInvoicesPage })))
 const CreateRepairInvoicePage = lazy(() => import("@/pages/MoneyDocuments/RepairInvoices/CreateRepairInvoicePage").then((m) => ({ default: m.CreateRepairInvoicePage })))
 const EditRepairInvoicePage = lazy(() => import("@/pages/MoneyDocuments/RepairInvoices/EditRepairInvoicePage").then((m) => ({ default: m.EditRepairInvoicePage })))
@@ -74,6 +82,10 @@ const CreateTroubleshootPage = lazy(() => import("@/pages/Troubleshoots/CreateTr
 const EditTroubleshootPage = lazy(() => import("@/pages/Troubleshoots/EditTroubleshootPage").then((m) => ({ default: m.EditTroubleshootPage })))
 const TroubleshootPage = lazy(() => import("@/pages/Troubleshoots/TroubleshootPage").then((m) => ({ default: m.TroubleshootPage })))
 const TroubleshootEmailPage = lazy(() => import("@/pages/Troubleshoots/TroubleshootEmailPage").then((m) => ({ default: m.TroubleshootEmailPage })))
+const WarrantyQuotationsPage = lazy(() => import("@/pages/MoneyDocuments/WarrantyQuotations/WarrantyQuotationsPage").then((m) => ({ default: m.WarrantyQuotationsPage })))
+const CreateWarrantyQuotationPage = lazy(() => import("@/pages/MoneyDocuments/WarrantyQuotations/CreateWarrantyQuotationPage").then((m) => ({ default: m.CreateWarrantyQuotationPage })))
+const EditWarrantyQuotationPage = lazy(() => import("@/pages/MoneyDocuments/WarrantyQuotations/EditWarrantyQuotationPage").then((m) => ({ default: m.EditWarrantyQuotationPage })))
+const WarrantyQuotationPage = lazy(() => import("@/pages/MoneyDocuments/WarrantyQuotations/WarrantyQuotationPage").then((m) => ({ default: m.WarrantyQuotationPage })))
 const WarrantyInvoicesPage = lazy(() => import("@/pages/MoneyDocuments/WarrantyInvoices/WarrantyInvoicesPage").then((m) => ({ default: m.WarrantyInvoicesPage })))
 const CreateWarrantyInvoicePage = lazy(() => import("@/pages/MoneyDocuments/WarrantyInvoices/CreateWarrantyInvoicePage").then((m) => ({ default: m.CreateWarrantyInvoicePage })))
 const EditWarrantyInvoicePage = lazy(() => import("@/pages/MoneyDocuments/WarrantyInvoices/EditWarrantyInvoicePage").then((m) => ({ default: m.EditWarrantyInvoicePage })))
@@ -392,6 +404,38 @@ export const router = createBrowserRouter([
         ),
       },
       {
+        path: "credit-notes",
+        element: (
+          <RequirePermission permission="CREDIT_NOTES.VIEW">
+            <CreditNotesPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "credit-notes/create",
+        element: (
+          <RequirePermission permission="CREDIT_NOTES.CREATE">
+            <CreateCreditNotePage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "credit-notes/:id",
+        element: (
+          <RequirePermission permission="CREDIT_NOTES.VIEW">
+            <CreditNotePage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "credit-notes/:id/edit",
+        element: (
+          <RequirePermission permission="CREDIT_NOTES.EDIT">
+            <EditCreditNotePage />
+          </RequirePermission>
+        ),
+      },
+      {
         path: "purchase-orders",
         element: (
           <RequirePermission permission="PURCHASE_ORDERS.VIEW">
@@ -608,6 +652,42 @@ export const router = createBrowserRouter([
         ),
       },
       {
+        path: "repair-quotations",
+        element: (
+          <RequirePermission permission="REPAIR_QUOTATIONS.VIEW">
+            <RepairQuotationsPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "repair-quotations/create",
+        element: (
+          <RequirePermission permission="REPAIR_QUOTATIONS.CREATE">
+            <RequireMasterData lists={["customers", "products"]}>
+              <CreateRepairQuotationPage />
+            </RequireMasterData>
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "repair-quotations/:id",
+        element: (
+          <RequirePermission permission="REPAIR_QUOTATIONS.VIEW">
+            <RepairQuotationPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "repair-quotations/:id/edit",
+        element: (
+          <RequirePermission permission="REPAIR_QUOTATIONS.EDIT">
+            <RequireMasterData lists={["customers"]}>
+              <EditRepairQuotationPage />
+            </RequireMasterData>
+          </RequirePermission>
+        ),
+      },
+      {
         path: "repair-invoices",
         element: (
           <RequirePermission permission="REPAIR_INVOICES.VIEW">
@@ -684,6 +764,42 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission permission="TROUBLESHOOTS.SEND_EMAIL">
             <TroubleshootEmailPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "warranty-quotations",
+        element: (
+          <RequirePermission permission="WARRANTY_QUOTATIONS.VIEW">
+            <WarrantyQuotationsPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "warranty-quotations/create",
+        element: (
+          <RequirePermission permission="WARRANTY_QUOTATIONS.CREATE">
+            <RequireMasterData lists={["customers", "products"]}>
+              <CreateWarrantyQuotationPage />
+            </RequireMasterData>
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "warranty-quotations/:id",
+        element: (
+          <RequirePermission permission="WARRANTY_QUOTATIONS.VIEW">
+            <WarrantyQuotationPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "warranty-quotations/:id/edit",
+        element: (
+          <RequirePermission permission="WARRANTY_QUOTATIONS.EDIT">
+            <RequireMasterData lists={["customers", "products"]}>
+              <EditWarrantyQuotationPage />
+            </RequireMasterData>
           </RequirePermission>
         ),
       },

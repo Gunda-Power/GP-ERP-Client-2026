@@ -18,13 +18,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { newRequestKey } from "@/lib/http"
 import { CustomerPicker } from "@/pages/Customers/CustomerPicker"
-import { invoiceNumberOf, isCancelled, paymentDetailsLabels, paymentMethodLabels, type PaymentMethod } from "@/pages/MoneyDocuments/Invoices/types"
+import { invoiceNumberOf, isCancelled, paymentDetailsLabels, paymentMethodLabels, paymentMethods, type PaymentMethod } from "@/pages/MoneyDocuments/Invoices/types"
 import { useProducts } from "@/pages/Products/api"
 import { lineAmounts } from "@/pages/MoneyDocuments/lineForm"
+import { useRepairQuotation } from "@/pages/MoneyDocuments/RepairQuotations/api"
+import { isConfirmed, openQuotationOf, quotationBlocker } from "@/pages/MoneyDocuments/RepairQuotations/types"
 import { useRepair } from "@/pages/Repairs/api"
 import { canInvoice } from "@/pages/Repairs/types"
 import { useCreateRepairInvoice } from "./api"
-import type { RepairInvoiceFields } from "./types"
+import { agreedAmounts, type AgreedAmounts, type RepairInvoiceFields } from "./types"
 
 // Money as the server stores it: 2 decimals at most. Prices and the service charge are without VAT.
 const amount = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, "Enter an amount, e.g. 1250.50")
@@ -40,7 +42,10 @@ const schema = z
     // The repair's spare parts, one line each; only the price can change.
     lines: z.array(z.object({ productId: z.string(), sku: z.string(), title: z.string(), quantity: z.number(), unitPrice: amount })),
   })
-  .refine((values) => values.paymentMethod !== "", { path: ["paymentMethod"], message: "Choose how it was paid" })
+  .refine((values) => values.paymentMethod !== "" || isFree(values), { path: ["paymentMethod"], message: "Choose how it was paid" })
+
+// Nothing to pay (0.00): it needs no payment method and no confirmation, as on the server.
+const isFree = (values: { serviceCharge: string; lines: { unitPrice: string }[] }) => [values.serviceCharge, ...values.lines.map((line) => line.unitPrice)].every((price) => Number(price) === 0)
 
 export type RepairInvoiceValues = z.infer<typeof schema>
 
@@ -54,6 +59,17 @@ export interface JobInfo {
   items: { model: string; serialNumber: string | null }[]
 }
 
+// The quotation an invoice is made from: what the customer agreed is shown, not typed.
+interface AgreedQuotation {
+  quotationNumber: string
+  customer: { code: string; name: string }
+  amounts: AgreedAmounts
+  // The payment methods that fit its confirmation; on a saved draft any.
+  paymentMethods: PaymentMethod[]
+  // Its invoice starts confirmed; a free one has nothing to confirm.
+  isConfirmed: boolean
+}
+
 interface RepairInvoiceFormProps {
   title: string
   submitLabel: string
@@ -63,11 +79,13 @@ interface RepairInvoiceFormProps {
   initial: RepairInvoiceValues
   // Edit saves only when something changed.
   isEdit?: boolean
-  onSubmit: (fields: RepairInvoiceFields) => void
+  agreed?: AgreedQuotation
+  // The customer and the prices are left out when `agreed`.
+  onSubmit: (fields: Partial<RepairInvoiceFields>) => void
 }
 
-// Opened from a completed repair (?repairId=), by its Create invoice button. The repair page is where the button is,
-// so the user can also view repairs.
+// Opened from a completed repair (?repairId=), by its Create invoice button, or from its quotation. The user can also view
+// repairs. While the repair has an open quotation, the invoice is made from it.
 export function CreateRepairInvoicePage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -75,6 +93,10 @@ export function CreateRepairInvoicePage() {
   const repairId = searchParams.get("repairId") ?? ""
 
   const repair = useRepair(repairId)
+
+  const openQuotation = repair.data && openQuotationOf(repair.data)
+
+  const quotation = useRepairQuotation(openQuotation ? String(openQuotation.id) : "")
 
   const products = useProducts()
 
@@ -105,6 +127,24 @@ export function CreateRepairInvoicePage() {
       )
     }
     if (!canInvoice(repair.data.status)) return <p className="text-sm text-muted-foreground">A repair is invoiced once it is completed.</p>
+    if (openQuotation) {
+      const notYet =
+        quotationBlocker(openQuotation) ??
+        (quotation.data?.partsChanged ? `The repair's spare parts changed after it was quoted: ${isConfirmed(openQuotation.status) ? "undo the quotation's confirmation and update it" : "update the quotation"} first.` : null)
+      if (notYet) {
+        return (
+          <p className="text-sm text-muted-foreground">
+            {repair.data.repairNumber} has quotation{" "}
+            <Link to={`/repair-quotations/${openQuotation.id}`} className="font-mono text-primary hover:underline">
+              {openQuotation.quotationNumber}
+            </Link>
+            , and its invoice is made from it. {notYet}
+          </p>
+        )
+      }
+      if (quotation.isPending) return <PageLoader />
+      if (quotation.isError) return <QueryError error={quotation.error} />
+    }
     return null
   })()
 
@@ -123,11 +163,13 @@ export function CreateRepairInvoicePage() {
 
   const note = saved.repairReceivedNote
 
+  const quoted = openQuotation && quotation.data
+
   const priceOf = (productId: string) => products.data?.find((product) => product.id === productId)?.price ?? 0
 
   return (
     <RepairInvoiceForm
-      title={`Create invoice for repair ${saved.repairNumber}`}
+      title={quoted ? `Create invoice from quotation ${quoted.quotationNumber}` : `Create invoice for repair ${saved.repairNumber}`}
       submitLabel="Create"
       back={back}
       pending={createInvoice.isPending}
@@ -138,44 +180,62 @@ export function CreateRepairInvoicePage() {
         typedCustomer: note.customer ? null : { name: note.customerName, phone: note.customerPhone },
         items: note.items,
       }}
+      agreed={
+        quoted && {
+          quotationNumber: quoted.quotationNumber,
+          customer: quoted.customer,
+          amounts: agreedAmounts(quoted),
+          paymentMethods: quoted.status === "creditConfirmed" ? ["credit"] : ["cash", "cheque", "bankTransfer"],
+          isConfirmed: quoted.grandTotal !== 0,
+        }
+      }
       initial={{
         // A GP item's owner pays; a non-GP one's customer is picked (or created first).
-        customerId: note.customer?.id ?? "",
-        paymentMethod: "",
+        customerId: quoted?.customerId ?? note.customer?.id ?? "",
+        paymentMethod: quoted?.status === "creditConfirmed" ? "credit" : "",
         paymentDetails: "",
         // Today in the company's timezone.
         dueDate: new Date().toLocaleDateString("en-CA", { timeZone: settings?.timezone }),
         notes: "",
-        serviceCharge: (saved.serviceCharge ?? 0).toFixed(2),
-        // Each part at its product's price; 0 for a warranty repair is typed in.
-        lines: saved.parts.map((part) => ({
-          productId: part.productId,
-          sku: part.product.sku,
-          title: part.product.title,
-          quantity: part.quantity,
-          unitPrice: priceOf(part.productId).toFixed(2),
-        })),
+        serviceCharge: (quoted ? (quoted.serviceCharge ?? 0) : (saved.serviceCharge ?? 0)).toFixed(2),
+        // As quoted, or each part at its product's price; 0 for a warranty repair is typed in.
+        lines: quoted
+          ? quoted.items.map((item) => ({
+              productId: item.productId,
+              sku: item.product.sku,
+              title: item.description,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice.toFixed(2),
+            }))
+          : saved.parts.map((part) => ({
+              productId: part.productId,
+              sku: part.product.sku,
+              title: part.product.title,
+              quantity: part.quantity,
+              unitPrice: priceOf(part.productId).toFixed(2),
+            })),
       }}
       onSubmit={(fields) =>
-        createInvoice.mutate({ ...fields, repairId: saved.id }, { onSuccess: (created) => navigate(`/repair-invoices/${created.id}`, { replace: true }) })
+        createInvoice.mutate({ ...fields, repairId: saved.id, quotationId: quoted?.id }, { onSuccess: (created) => navigate(`/repair-invoices/${created.id}`, { replace: true }) })
       }
     />
   )
 }
 
-// Shared by the create and edit pages. Saves a draft: its PDF is the customer's price, and it is finalized once paid.
-// The totals here are a preview; the server works out the saved ones.
-export function RepairInvoiceForm({ title, submitLabel, back, pending, job, initial, isEdit = false, onSubmit }: RepairInvoiceFormProps) {
+// Shared by the create and edit pages. Saves a draft (made from a quotation: confirmed as the quotation was), finalized
+// once paid. The totals here are a preview; the server works out the saved ones. An `agreed` invoice shows the saved
+// figures of its quotation instead.
+export function RepairInvoiceForm({ title, submitLabel, back, pending, job, initial, isEdit = false, agreed, onSubmit }: RepairInvoiceFormProps) {
   const format = useFormat()
   const can = useCan()
 
   // Without it the prices are the server's to keep (the product's, the repair's charge), so they aren't sent: a stale
   // product price in this browser can't then be refused as a change (plan D27).
-  const mayChangePrices = can("REPAIR_INVOICES.CHANGE_PRICES")
+  const mayChangePrices = can("REPAIR_INVOICES.CHANGE_PRICES") && !agreed
 
   const { data: settings } = useSettings()
 
-  const vatRate = settings?.vatRate ?? 0
+  const vatRate = agreed?.amounts.vatRate ?? settings?.vatRate ?? 0
 
   const form = useForm<RepairInvoiceValues>({ resolver: zodResolver(schema), defaultValues: initial })
 
@@ -189,21 +249,25 @@ export function RepairInvoiceForm({ title, submitLabel, back, pending, job, init
 
   // A part is a line with no discount; the service charge is one more, of quantity 1 (the server's sums, the same way).
   const amounts = useMemo(() => {
+    if (agreed) return agreed.amounts
     const line = (price: string, quantity: number) =>
       lineAmounts({ price: Number(price) || 0, quantity: String(quantity), specialPrice: "", discount: "", discountType: "fixed" }, vatRate)
     return { parts: lines.map((each) => line(each.unitPrice, each.quantity)), service: line(serviceCharge, 1) }
-  }, [lines, serviceCharge, vatRate])
+  }, [agreed, lines, serviceCharge, vatRate])
+
+  const free = isFree({ serviceCharge, lines })
 
   const all = [...amounts.parts, amounts.service]
 
-  const sum = (pick: (line: ReturnType<typeof lineAmounts>) => number) => all.reduce((total, line) => total + pick(line), 0)
+  const sum = (pick: (line: AgreedAmounts["service"]) => number) => all.reduce((total, line) => total + pick(line), 0)
+
+  const totals = agreed?.amounts.totals ?? { subtotal: sum((line) => line.subtotal), tax: sum((line) => line.tax), total: sum((line) => line.total) }
 
   const submit = (values: RepairInvoiceValues) =>
     onSubmit({
-      customerId: values.customerId,
-      // Checked by the schema.
-      paymentMethod: values.paymentMethod as PaymentMethod,
-      paymentDetails: (paymentDetailsLabels[values.paymentMethod as PaymentMethod] && values.paymentDetails) || null,
+      ...(!agreed && { customerId: values.customerId }),
+      paymentMethod: values.paymentMethod || null,
+      paymentDetails: (values.paymentMethod && paymentDetailsLabels[values.paymentMethod] && values.paymentDetails) || null,
       dueDate: values.dueDate,
       notes: values.notes || null,
       ...(mayChangePrices && {
@@ -228,6 +292,12 @@ export function RepairInvoiceForm({ title, submitLabel, back, pending, job, init
       </TopBarActions>
       <form id="repair-invoice-form" onSubmit={form.handleSubmit(submit)} className="mx-auto max-w-6xl space-y-4">
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        {agreed && (
+          <p className="text-sm text-muted-foreground">
+            The customer, the prices and the service charge are the ones agreed on quotation {agreed.quotationNumber}, so they can&apos;t be changed here.
+            {!isEdit && agreed.isConfirmed && " Its confirmation comes with it: nobody confirms the same payment again."}
+          </p>
+        )}
         <Card className="gap-0 divide-y py-0 shadow-card">
           <FormSection
             title="Repair"
@@ -249,26 +319,41 @@ export function RepairInvoiceForm({ title, submitLabel, back, pending, job, init
           </FormSection>
           <FormSection
             title="Customer"
-            description={job.isNonGp ? "Bought elsewhere: pick the customer who pays, or create them first." : "Who pays: the item's owner by default."}
+            description={
+              agreed
+                ? "Who pays, as quoted."
+                : job.isNonGp
+                  ? "Bought elsewhere: pick the customer who pays, or create them first."
+                  : "Who pays: the item's owner by default."
+            }
             icon={UserIcon}
             tone="blue"
           >
-            <FormField
-              control={form.control}
-              name="customerId"
-              render={({ field }) => (
-                <FormItem className="sm:col-span-2">
-                  <FormLabel>
-                    Customer
-                    <RequiredMark />
-                  </FormLabel>
-                  <FormControl>
-                    <CustomerPicker value={field.value} onChange={field.onChange} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            {agreed ? (
+              <div className="space-y-1 text-sm sm:col-span-2">
+                <p className="text-muted-foreground">Customer</p>
+                <p className="font-medium">
+                  {agreed.customer.name} <span className="font-normal text-muted-foreground">· {agreed.customer.code}</span>
+                </p>
+              </div>
+            ) : (
+              <FormField
+                control={form.control}
+                name="customerId"
+                render={({ field }) => (
+                  <FormItem className="sm:col-span-2">
+                    <FormLabel>
+                      Customer
+                      <RequiredMark />
+                    </FormLabel>
+                    <FormControl>
+                      <CustomerPicker value={field.value} onChange={field.onChange} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
             {job.typedCustomer && (
               <div className="space-y-1 text-sm">
                 <p className="text-muted-foreground">On the repair received note</p>
@@ -277,7 +362,7 @@ export function RepairInvoiceForm({ title, submitLabel, back, pending, job, init
               </div>
             )}
           </FormSection>
-          <FormSection title="Payment" description="It is invoiced once paid." icon={BanknoteIcon} tone="teal">
+          <FormSection title="Payment" description={free ? "It is free, so there is nothing to pay." : "It is invoiced once paid."} icon={BanknoteIcon} tone="teal">
             <FormField
               control={form.control}
               name="paymentMethod"
@@ -285,7 +370,7 @@ export function RepairInvoiceForm({ title, submitLabel, back, pending, job, init
                 <FormItem>
                   <FormLabel>
                     Payment method
-                    <RequiredMark />
+                    {!free && <RequiredMark />}
                   </FormLabel>
                   <Select value={field.value} onValueChange={field.onChange}>
                     <FormControl>
@@ -294,9 +379,9 @@ export function RepairInvoiceForm({ title, submitLabel, back, pending, job, init
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      {Object.entries(paymentMethodLabels).map(([value, label]) => (
-                        <SelectItem key={value} value={value}>
-                          {label}
+                      {(agreed?.paymentMethods ?? paymentMethods).map((method) => (
+                        <SelectItem key={method} value={method}>
+                          {paymentMethodLabels[method]}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -359,9 +444,11 @@ export function RepairInvoiceForm({ title, submitLabel, back, pending, job, init
                 <h2 className="font-medium">Charges</h2>
                 <p className="text-xs text-muted-foreground">
                   The repair&apos;s spare parts and its service charge, without VAT.{" "}
-                  {mayChangePrices
-                    ? "Enter 0 for what the customer doesn't pay (e.g. under warranty)."
-                    : "Each part at its product's price and the repair's charge: only someone allowed to change prices can change them."}
+                  {agreed
+                    ? `As agreed on quotation ${agreed.quotationNumber}.`
+                    : mayChangePrices
+                      ? "Enter 0 for what the customer doesn't pay (e.g. under warranty)."
+                      : "Each part at its product's price and the repair's charge: only someone allowed to change prices can change them."}
                 </p>
               </div>
             </div>
@@ -429,15 +516,15 @@ export function RepairInvoiceForm({ title, submitLabel, back, pending, job, init
             <dl className="ml-auto w-full max-w-xs space-y-1 text-sm">
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">Subtotal</dt>
-                <dd className="tabular-nums">{format.money(sum((line) => line.subtotal))}</dd>
+                <dd className="tabular-nums">{format.money(totals.subtotal)}</dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">VAT ({vatRate}%)</dt>
-                <dd className="tabular-nums">{format.money(sum((line) => line.tax))}</dd>
+                <dd className="tabular-nums">{format.money(totals.tax)}</dd>
               </div>
               <div className="flex justify-between border-t pt-1 font-semibold">
                 <dt>Total</dt>
-                <dd className="tabular-nums">{format.money(sum((line) => line.total))}</dd>
+                <dd className="tabular-nums">{format.money(totals.total)}</dd>
               </div>
             </dl>
           </section>

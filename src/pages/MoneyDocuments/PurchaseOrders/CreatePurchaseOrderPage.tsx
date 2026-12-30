@@ -26,7 +26,7 @@ import { useWarehouses } from "@/pages/Admin/api"
 import { useInternalRequisition } from "@/pages/InternalRequisitions/api"
 import type { InternalRequisition } from "@/pages/InternalRequisitions/types"
 import { useProducts } from "@/pages/Products/api"
-import { fillable, lineAmounts, optionalAmount, plainAmount, withCommas } from "@/pages/MoneyDocuments/lineForm"
+import { checkQuantity, fillable, lineAmounts, optionalAmount, plainAmount, quantityText, withCommas } from "@/pages/MoneyDocuments/lineForm"
 import { ProductThumbnail } from "@/pages/Products/ProductPicker"
 import { useSuppliers } from "@/pages/Suppliers/api"
 import { SupplierPicker } from "@/pages/Suppliers/SupplierPicker"
@@ -56,12 +56,14 @@ const schema = z.object({
           sku: z.string(),
           title: z.string(),
           // Number fields are typed as text and converted on submit.
-          quantity: z.string().regex(/^[1-9]\d{0,5}$/, "Whole number, 1 or more"),
+          quantity: quantityText,
+          soldInFractions: z.boolean(),
           unitPrice: optionalAmount.refine((value) => Number(value) > 0, "Enter the price"),
           discount: optionalAmount,
           discountType: z.enum(["percentage", "fixed"]),
         })
         .superRefine((line, ctx) => {
+          checkQuantity(line, ctx)
           if (line.discountType === "percentage" && Number(line.discount) > 100) {
             ctx.addIssue({ code: "custom", path: ["discount"], message: "Up to 100%" })
           } else if (line.discountType === "fixed") {
@@ -166,11 +168,13 @@ export function PurchaseOrderForm({ title, submitLabel, pending, requisition, or
   const products = useProducts()
   const warehouses = useWarehouses()
   const vatRate = settings?.vatRate ?? 0
+  const productsById = useMemo(() => new Map(products.data?.map((product) => [product.id, product])), [products.data])
   const requisitionLine = (item: InternalRequisition["items"][number]): LineValues => ({
     productId: item.productId,
     sku: item.product.sku,
     title: item.product.title,
     quantity: String(item.quantity),
+    soldInFractions: productsById.get(item.productId)?.soldInFractions ?? true,
     unitPrice: "",
     discount: "",
     discountType: "percentage",
@@ -189,6 +193,7 @@ export function PurchaseOrderForm({ title, submitLabel, pending, requisition, or
             sku: item.product.sku,
             title: item.product.title,
             quantity: String(item.quantity),
+            soldInFractions: productsById.get(item.productId)?.soldInFractions ?? true,
             unitPrice: String(item.unitPrice),
             discount: item.discountType === "none" ? "" : String(item.discountValue),
             discountType: item.discountType === "fixed" ? "fixed" : "percentage",
@@ -199,7 +204,6 @@ export function PurchaseOrderForm({ title, submitLabel, pending, requisition, or
   const lines = useFieldArray({ control: form.control, name: "lines" })
   const lineValues = useWatch({ control: form.control, name: "lines" })
   const supplierId = useWatch({ control: form.control, name: "supplierId" })
-  const productsById = useMemo(() => new Map(products.data?.map((product) => [product.id, product])), [products.data])
 
   // A saved PO keeps its supplier even after it's deleted, so offer it too.
   const savedSupplier = order?.supplier ?? requisition?.supplier
@@ -429,11 +433,11 @@ export function PurchaseOrderForm({ title, submitLabel, pending, requisition, or
                                     <FormControl>
                                       <Input
                                         className={cn(fillable, "w-full text-right")}
-                                        inputMode="numeric"
+                                        inputMode="decimal"
                                         aria-label="Qty"
                                         {...field}
                                         onFocus={(event) => event.currentTarget.select()}
-                                        onChange={(event) => field.onChange(event.target.value.replace(/\D/g, ""))}
+                                        onChange={(event) => field.onChange(plainAmount(event.target.value))}
                                       />
                                     </FormControl>
                                     <FormMessage />

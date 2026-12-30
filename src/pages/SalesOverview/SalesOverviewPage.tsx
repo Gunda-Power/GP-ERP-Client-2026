@@ -103,13 +103,16 @@ export function SalesOverviewPage() {
         header: "Amount",
         className: "text-right",
         // The quotation's total until there's an invoice, greyed so it reads as not final.
-        cell: ({ amount }) => (
-          <span
-            className={cn("tabular-nums", amount.source === "quotation" && "text-muted-foreground")}
-            title={amount.source === "invoice" ? "Invoice total" : "Quotation total, not invoiced yet"}
-          >
-            {format.money(amount.value)}
-          </span>
+        cell: ({ amount, credited }) => (
+          <>
+            <span
+              className={cn("tabular-nums", amount.source === "quotation" && "text-muted-foreground")}
+              title={amount.source === "invoice" ? "Invoice total" : "Quotation total, not invoiced yet"}
+            >
+              {format.money(amount.value)}
+            </span>
+            {credited > 0 && <div className="text-xs text-destructive tabular-nums">Credited {format.money(credited)}</div>}
+          </>
         ),
       },
       {

@@ -13,8 +13,8 @@ import { cn } from "@/lib/utils"
 import { useCustomers } from "./api"
 import type { CustomerRow, CustomerType } from "./types"
 
-// Set by the system from invoices: active = invoiced in the last 6 months, dormant = nothing for over 18 months.
-const activity = (customer: CustomerRow) => (customer.isDormant ? "Dormant" : customer.isActive ? "Active" : "Inactive")
+// Set by the system from invoices: active = invoiced within a year.
+const activity = (customer: CustomerRow) => (customer.isActive ? "Active" : "Inactive")
 
 const columnHelper = createColumnHelper<GridFeatures, CustomerRow>()
 
@@ -81,9 +81,7 @@ const columns = columnHelper.columns([
             "size-2 rounded-full",
             info.getValue() === "Active"
               ? "bg-status-confirmed"
-              : info.getValue() === "Dormant"
-                ? "bg-chart-3"
-                : "bg-muted-foreground/50",
+              : "bg-muted-foreground/50",
           )}
         />
         {info.getValue()}
@@ -194,7 +192,6 @@ export function CustomersPage() {
             <SelectItem value="all">Any</SelectItem>
             <SelectItem value="Active">Active</SelectItem>
             <SelectItem value="Inactive">Inactive</SelectItem>
-            <SelectItem value="Dormant">Dormant</SelectItem>
           </SelectContent>
         </Select>
         <Select

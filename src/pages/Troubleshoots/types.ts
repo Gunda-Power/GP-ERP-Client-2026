@@ -1,6 +1,7 @@
 import { z } from "zod"
 import type { LifecycleStep } from "@/components/LifecycleBar"
 import { isCancelled, type InvoiceStatus } from "@/pages/MoneyDocuments/Invoices/types"
+import type { JobQuotation } from "@/pages/MoneyDocuments/RepairQuotations/types"
 
 // Mirrors TroubleshootStatus in GP-ERP-Server/prisma/schema.prisma (docs/plans/after-sales.md §3.2): a warranty claim for
 // a faulty inverter. inProgress (the fault report is being made and sent to the manufacturer) → replacementConfirmed
@@ -31,7 +32,7 @@ const statusesFor = {
   // invoice was made from it, the fee is then the invoice's, and the invoice is cancelled first.
   setFee: ["inProgress", "replacementConfirmed", "emailSent"],
   cancel: ["inProgress", "replacementConfirmed", "emailSent"],
-  // Its warranty invoice, emailed or not.
+  // Its warranty invoice and quotation, emailed or not.
   createInvoice: ["replacementConfirmed", "emailSent"],
   // Nothing has happened yet; after that it is cancelled, so its history stays.
   delete: ["inProgress"],
@@ -48,6 +49,11 @@ export type TroubleshootEventAction =
   | "emailSent"
   | "feeSet"
   | "cancelled"
+  | "quotationCreated"
+  | "quotationPaymentConfirmed"
+  | "quotationCreditConfirmed"
+  | "quotationConfirmationUndone"
+  | "quotationCancelled"
   | "invoiceCreated"
   | "paymentConfirmed"
   | "creditConfirmed"
@@ -62,6 +68,11 @@ export const eventLabels: Record<TroubleshootEventAction, string> = {
   emailSent: "Email sent",
   feeSet: "Fee changed",
   cancelled: "Cancelled",
+  quotationCreated: "Quotation created",
+  quotationPaymentConfirmed: "Quotation payment confirmed",
+  quotationCreditConfirmed: "Quotation credit confirmed",
+  quotationConfirmationUndone: "Quotation confirmation undone",
+  quotationCancelled: "Quotation cancelled",
   invoiceCreated: "Warranty invoice created",
   paymentConfirmed: "Payment confirmed",
   creditConfirmed: "Credit confirmed",
@@ -77,7 +88,7 @@ export interface TroubleshootEvent {
   // The status before; null when it was saved.
   fromStatus: TroubleshootStatus | null
   toStatus: TroubleshootStatus
-  // cancelled, invoiceCancelled: the reason; emailSent: who it went to; feeSet: the new fee ("2500.00"), or "No fee" when
+  // cancelled, quotationCancelled, invoiceCancelled: the reason; emailSent: who it went to; feeSet: the new fee ("2500.00"), or "No fee" when
   // removed; the invoice's other steps: its number (issued: the delivery note's).
   detail: string | null
   creator: Person | null
@@ -202,6 +213,8 @@ export interface Troubleshoot extends Omit<TroubleshootSummary, "customer">, Fau
   // The two ticks saved with its warranty invoice.
   faultyUnitReceived: boolean
   letterReceived: boolean
+  // Its quotations, newest first; at most one is open (openQuotationOf).
+  quotations: JobQuotation[]
   // Its warranty invoices, newest first; at most one isn't cancelled (liveInvoiceOf).
   invoices: { id: number; draftNumber: string; invoiceNumber: string | null; status: InvoiceStatus; grandTotal: number }[]
   // "YYYY-MM-DD": when the faulty unit's warranty ends (its sale's line, or a previous replacement's); null when unknown.

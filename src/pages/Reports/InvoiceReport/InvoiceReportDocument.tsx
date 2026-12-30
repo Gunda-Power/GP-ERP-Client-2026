@@ -1,5 +1,6 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer"
 import { ReportPdfHeader, type ReportPdfDetail } from "@/pages/Reports/ReportPdfHeader"
+import { typeLabels as creditNoteTypeLabels } from "@/pages/MoneyDocuments/CreditNotes/types"
 import { paymentMethodLabels, statusLabels } from "@/pages/MoneyDocuments/Invoices/types"
 import { invoiceTypeLabels, type InvoiceReport } from "./types"
 
@@ -39,6 +40,12 @@ export function InvoiceReportDocument({ report, details, format }: InvoiceReport
     { label: "Total", value: format.money(report.totals.total) },
     ...(report.cancelled
       ? [{ label: `Cancelled since (${report.cancelled.invoices.toLocaleString()})`, value: format.money(report.cancelled.total) }]
+      : []),
+    ...(report.creditNotes && report.net
+      ? [
+          { label: `Credit notes (${report.creditNotes.totals.creditNotes.toLocaleString()})`, value: format.money(-report.creditNotes.totals.total || 0) },
+          { label: "Total less credit notes", value: format.money(report.net.total) },
+        ]
       : []),
   ]
   return (
@@ -82,6 +89,21 @@ export function InvoiceReportDocument({ report, details, format }: InvoiceReport
             </View>
           )
         })}
+        {report.creditNotes && report.creditNotes.rows.length > 0 && (
+          <View style={{ marginTop: 14 }}>
+            <Text style={styles.totalValue}>Credit notes approved in the period</Text>
+            {report.creditNotes.rows.map((row) => (
+              <View key={row.id} style={styles.row} wrap={false}>
+                <Text style={[styles.cell, { width: "17%" }]}>{row.creditNoteNumber}</Text>
+                <Text style={[styles.cell, { width: "17%" }]}>{row.invoiceNumber}</Text>
+                <Text style={[styles.cell, { width: "13%" }]}>{creditNoteTypeLabels[row.type]}</Text>
+                <Text style={[styles.cell, { width: "10%" }]}>{format.date(row.date)}</Text>
+                <Text style={[styles.cell, { width: "28%" }]}>{row.customerName}</Text>
+                <Text style={[styles.cell, { width: "15%", textAlign: "right" }]}>{format.money(-row.grandTotal || 0)}</Text>
+              </View>
+            ))}
+          </View>
+        )}
       </Page>
     </Document>
   )

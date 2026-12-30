@@ -21,11 +21,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils"
 import { newRequestKey } from "@/lib/http"
 import { CustomerPicker } from "@/pages/Customers/CustomerPicker"
-import { invoiceNumberOf, paymentDetailsLabels, paymentMethodLabels, type PaymentMethod, type WarrantyChoice } from "@/pages/MoneyDocuments/Invoices/types"
+import { invoiceNumberOf, paymentDetailsLabels, paymentMethodLabels, paymentMethods, type PaymentMethod, type WarrantyChoice } from "@/pages/MoneyDocuments/Invoices/types"
 import { useProducts } from "@/pages/Products/api"
 import { ProductPickerDialog, ProductThumbnail } from "@/pages/Products/ProductPicker"
 import type { ProductRow } from "@/pages/Products/types"
-import { lineAmounts } from "@/pages/MoneyDocuments/lineForm"
+import { lineAmounts, plainAmount, quantityText } from "@/pages/MoneyDocuments/lineForm"
+import { openQuotationOf, quotationBlocker } from "@/pages/MoneyDocuments/RepairQuotations/types"
+import { useWarrantyQuotation } from "@/pages/MoneyDocuments/WarrantyQuotations/api"
 import { useTroubleshoot } from "@/pages/Troubleshoots/api"
 import { allows, liveInvoiceOf } from "@/pages/Troubleshoots/types"
 import { useCreateWarrantyInvoice } from "./api"
@@ -44,8 +46,15 @@ import {
 
 // The rules the server checks on save (warranty-invoices.rules.ts, lineWarranty and the stock check), so the form says
 // what is wrong before sending: they depend on today, the faulty unit and the products' live stock.
-function formSchema(factsOf: (productId: string) => WarrantyFacts, availableOf: (productId: string) => number, formatDate: (day: string) => string) {
+// needsMethod: made from a quotation whose fee is already confirmed.
+function formSchema(
+  factsOf: (productId: string) => WarrantyFacts,
+  availableOf: (productId: string) => number,
+  formatDate: (day: string) => string,
+  needsMethod: boolean,
+) {
   return baseSchema.superRefine((values, ctx) => {
+    if (needsMethod && values.paymentMethod === "") ctx.addIssue({ code: "custom", path: ["paymentMethod"], message: "Choose how the fee was paid" })
     if (values.lines.length === 0) ctx.addIssue({ code: "custom", path: ["lines"], message: "Add the replacement product" })
     if (values.fee !== "" && (!amount.test(values.fee) || Number(values.fee) <= 0)) {
       ctx.addIssue({ code: "custom", path: ["fee"], message: "Enter an amount above 0, e.g. 2500, or leave it empty for no fee" })
@@ -53,7 +62,8 @@ function formSchema(factsOf: (productId: string) => WarrantyFacts, availableOf: 
     values.lines.forEach((line, index) => {
       const at = (field: keyof LineValues, message: string) => ctx.addIssue({ code: "custom", path: ["lines", index, field], message })
       const quantity = Number(line.quantity)
-      if (quantity < 1 || quantity > 100) at("quantity", "From 1 to 100")
+      if (!line.soldInFractions && !Number.isInteger(quantity)) at("quantity", "Sold in whole units")
+      if (quantity <= 0 || quantity > 100) at("quantity", "Up to 100")
       else if (quantity > availableOf(line.productId)) at("quantity", `Only ${availableOf(line.productId)} available`)
       if (line.choice === "") return at("choice", "Choose the warranty the new unit gets")
       const unavailable = unavailableBecause(line.choice, factsOf(line.productId), formatDate)
@@ -65,12 +75,13 @@ function formSchema(factsOf: (productId: string) => WarrantyFacts, availableOf: 
   })
 }
 
-const newLine = (product: Pick<ProductRow, "id" | "sku" | "title">): LineValues => ({
+const newLine = (product: Pick<ProductRow, "id" | "sku" | "title" | "soldInFractions">): LineValues => ({
   productId: product.id,
   sku: product.sku,
   title: product.title,
   scanned: 0,
   quantity: "1",
+  soldInFractions: product.soldInFractions,
   choice: "",
   months: "",
   reason: "",
@@ -101,7 +112,8 @@ const lineSchema = z.object({
   title: z.string(),
   // Units already scanned on a saved draft (edit only), to say what a lower quantity does.
   scanned: z.number(),
-  quantity: z.string().regex(/^\d{1,3}$/, "Enter a whole number"),
+  quantity: quantityText,
+  soldInFractions: z.boolean(),
   // "" until the user picks one: nothing is chosen for them (D24).
   choice: z.enum(["", "rest", "full", "other", "none"]),
   months: z.string(),
@@ -141,6 +153,19 @@ export interface ClaimInfo {
   faultyWarrantyEndsAt: string | null
 }
 
+// The quotation an invoice is made from: what the customer agreed is shown, not typed.
+interface AgreedQuotation {
+  quotationNumber: string
+  customer: { id: string; code: string; name: string }
+  // The fee's saved figures and its VAT rate.
+  feeRate: number
+  charge: { subtotal: number; tax: number; total: number }
+  // The payment methods that fit its confirmation; on a saved draft any.
+  paymentMethods: PaymentMethod[]
+  // It starts with its payment or credit confirmed, so the method is needed.
+  isConfirmed: boolean
+}
+
 interface WarrantyInvoiceFormProps {
   title: string
   submitLabel: string
@@ -150,12 +175,14 @@ interface WarrantyInvoiceFormProps {
   initial: WarrantyInvoiceValues
   // Edit saves only when something changed.
   isEdit?: boolean
+  agreed?: AgreedQuotation
   // `changed` says whether the lines and the fee differ from `initial`: the server replaces lines and reprices the fee
   // (at today's VAT rate) only when they are sent, so an edit leaves them out when they didn't change.
   onSubmit: (fields: WarrantyInvoiceFields, changed: { lines: boolean; fee: boolean }) => void
 }
 
-// Opened from a troubleshoot confirmed for replacement (?troubleshootId=), by its Create warranty invoice button.
+// Opened from a troubleshoot confirmed for replacement (?troubleshootId=), by its Create warranty invoice button, or from
+// its quotation. While the claim has an open quotation, the invoice is made from it.
 export function CreateWarrantyInvoicePage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -163,6 +190,8 @@ export function CreateWarrantyInvoicePage() {
   const troubleshootId = searchParams.get("troubleshootId") ?? ""
 
   const claim = useTroubleshoot(troubleshootId)
+  const openQuotation = claim.data && openQuotationOf(claim.data)
+  const quotation = useWarrantyQuotation(openQuotation ? String(openQuotation.id) : "")
   const products = useProducts()
   const { data: settings } = useSettings()
   const [requestKey] = useState(newRequestKey)
@@ -195,6 +224,22 @@ export function CreateWarrantyInvoicePage() {
     if (!allows("createInvoice", claim.data.status)) {
       return <p className="text-sm text-muted-foreground">A warranty invoice is made once the replacement is confirmed, until it is invoiced or cancelled.</p>
     }
+    if (openQuotation) {
+      const notYet = quotationBlocker(openQuotation)
+      if (notYet) {
+        return (
+          <p className="text-sm text-muted-foreground">
+            {claim.data.troubleshootNumber} has quotation{" "}
+            <Link to={`/warranty-quotations/${openQuotation.id}`} className="font-mono text-primary hover:underline">
+              {openQuotation.quotationNumber}
+            </Link>
+            , and its invoice is made from it. {notYet}
+          </p>
+        )
+      }
+      if (quotation.isPending) return <PageLoader />
+      if (quotation.isError) return <QueryError error={quotation.error} />
+    }
     return null
   })()
 
@@ -211,11 +256,15 @@ export function CreateWarrantyInvoicePage() {
 
   const saved = claim.data
 
+  const quoted = openQuotation && quotation.data
+
+  const isCreditConfirmed = quoted?.status === "creditConfirmed"
+
   const faultyProduct = products.data?.find((product) => product.id === saved.productId && !product.isDeleted)
 
   return (
     <WarrantyInvoiceForm
-      title={`Create warranty invoice for ${saved.troubleshootNumber}`}
+      title={quoted ? `Create warranty invoice from quotation ${quoted.quotationNumber}` : `Create warranty invoice for ${saved.troubleshootNumber}`}
       submitLabel="Create"
       back={back}
       pending={createInvoice.isPending}
@@ -230,21 +279,38 @@ export function CreateWarrantyInvoicePage() {
         soldOn: saved.oldInvoiceFinalizedAt && dayIn(saved.oldInvoiceFinalizedAt, settings?.timezone),
         faultyWarrantyEndsAt: saved.faultyWarrantyEndsAt,
       }}
+      agreed={
+        quoted && {
+          quotationNumber: quoted.quotationNumber,
+          customer: quoted.customer,
+          feeRate: quoted.serviceTaxRate ?? 0,
+          charge: { subtotal: quoted.subtotal, tax: quoted.taxTotal, total: quoted.grandTotal },
+          paymentMethods: isCreditConfirmed ? ["credit"] : quoted.grandTotal === 0 ? paymentMethods : ["cash", "cheque", "bankTransfer"],
+          isConfirmed: quoted.grandTotal !== 0,
+        }
+      }
       initial={{
-        customerId: saved.customer?.id ?? "",
-        paymentMethod: "",
+        customerId: quoted?.customerId ?? saved.customer?.id ?? "",
+        paymentMethod: isCreditConfirmed ? "credit" : "",
         paymentDetails: "",
         dueDate: dayIn(new Date().toISOString(), settings?.timezone),
         notes: "",
-        fee: saved.fee === null ? "" : saved.fee.toFixed(2),
-        addVat: true,
-        // The faulty unit's own product, one unit, by default; its warranty is left for the user to choose.
-        lines: faultyProduct ? [newLine(faultyProduct)] : [],
+        fee: (quoted ? quoted.serviceCharge : saved.fee)?.toFixed(2) ?? "",
+        addVat: quoted?.serviceTaxRate !== 0,
+        // As quoted, or the faulty unit's own product, one unit; each line's warranty is left for the user to choose.
+        lines: quoted
+          ? quoted.items.map((item) => ({
+              ...newLine({ id: item.productId, sku: item.product.sku, title: item.description, soldInFractions: true }), // checked when it was quoted
+              quantity: String(item.quantity),
+            }))
+          : faultyProduct
+            ? [newLine(faultyProduct)]
+            : [],
         faultyUnitReceived: saved.faultyUnitReceived,
         letterReceived: saved.letterReceived,
       }}
-      onSubmit={(fields) =>
-        createInvoice.mutate({ ...fields, troubleshootId: saved.id }, { onSuccess: (created) => navigate(`/warranty-invoices/${created.id}`, { replace: true }) })
+      onSubmit={({ customerId, fee, addVat, ...fields }) =>
+        createInvoice.mutate({ ...fields, troubleshootId: saved.id, ...(quoted ? { quotationId: quoted.id } : { customerId, fee, addVat }) }, { onSuccess: (created) => navigate(`/warranty-invoices/${created.id}`, { replace: true }) })
       }
     />
   )
@@ -252,12 +318,12 @@ export function CreateWarrantyInvoicePage() {
 
 // Shared by the create and edit pages. Saves a draft; its replacement unit is then scanned, and it is finalized (a fee
 // confirmed first). The totals here are a preview; the server works out the saved ones.
-export function WarrantyInvoiceForm({ title, submitLabel, back, pending, claim, initial, isEdit = false, onSubmit }: WarrantyInvoiceFormProps) {
+export function WarrantyInvoiceForm({ title, submitLabel, back, pending, claim, initial, isEdit = false, agreed, onSubmit }: WarrantyInvoiceFormProps) {
   const format = useFormat()
   const can = useCan()
 
   // The fee and its VAT are the troubleshoot's unless the user may change them (the server checks it too, plan D27).
-  const mayChangeFee = can("WARRANTY_INVOICES.CHANGE_FEE")
+  const mayChangeFee = can("WARRANTY_INVOICES.CHANGE_FEE") && !agreed
 
   const { data: settings } = useSettings()
   const products = useProducts()
@@ -274,8 +340,8 @@ export function WarrantyInvoiceForm({ title, submitLabel, back, pending, claim, 
       faultyEndsAt: claim.faultyWarrantyEndsAt,
       productMonths: productsById.get(productId)?.warrantyMonths ?? 0,
     })
-    return formSchema(factsOf, (productId) => productsById.get(productId)?.stockAvailable ?? 0, format.date)
-  }, [today, claim.faultyWarrantyEndsAt, productsById, format.date])
+    return formSchema(factsOf, (productId) => productsById.get(productId)?.stockAvailable ?? 0, format.date, agreed?.isConfirmed ?? false)
+  }, [today, claim.faultyWarrantyEndsAt, productsById, format.date, agreed?.isConfirmed])
   const form = useForm<WarrantyInvoiceValues>({ resolver: zodResolver(schema), defaultValues: initial })
   const lines = useFieldArray({ control: form.control, name: "lines" })
   const lineValues = useWatch({ control: form.control, name: "lines" })
@@ -288,9 +354,13 @@ export function WarrantyInvoiceForm({ title, submitLabel, back, pending, claim, 
 
   // The replacement lines are 0.00; the fee is a charge of quantity 1 with VAT at the settings' rate, or none (the
   // server's serviceTotals, the same way).
-  const feeRate = addVat ? vatRate : 0
+  // Made from a quotation: its saved figures.
+  const feeRate = agreed?.feeRate ?? (addVat ? vatRate : 0)
 
-  const charge = lineAmounts({ price: Number(fee) || 0, quantity: "1", specialPrice: "", discount: "", discountType: "fixed" }, feeRate)
+  const charge = agreed?.charge ?? lineAmounts({ price: Number(fee) || 0, quantity: "1", specialPrice: "", discount: "", discountType: "fixed" }, feeRate)
+
+  // A GP claim's customer is its own, a quoted one the quotation's: neither is picked here.
+  const customer = agreed?.customer ?? claim.customer
 
   // A product appears once; change its quantity instead of adding it again.
   const addLine = (product: ProductRow) => {
@@ -334,6 +404,12 @@ export function WarrantyInvoiceForm({ title, submitLabel, back, pending, claim, 
       </TopBarActions>
       <form id="warranty-invoice-form" onSubmit={form.handleSubmit(submit)} className="mx-auto max-w-6xl space-y-4">
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        {agreed && (
+          <p className="text-sm text-muted-foreground">
+            The customer, the replacement products and the fee are the ones agreed on quotation {agreed.quotationNumber}, so they can&apos;t be changed here.
+            {agreed.isConfirmed && " Its confirmation comes with it: nobody confirms the same payment again."}
+          </p>
+        )}
         <Card className="gap-0 divide-y py-0 shadow-card">
           <FormSection title="Warranty claim" description={`Troubleshoot ${claim.troubleshootNumber}: the faulty unit being replaced.`} icon={ShieldAlertIcon} tone="rose">
             <div className="space-y-1 text-sm">
@@ -352,15 +428,15 @@ export function WarrantyInvoiceForm({ title, submitLabel, back, pending, claim, 
           </FormSection>
           <FormSection
             title="Customer"
-            description={claim.customer ? "The replacement goes to the customer the unit was sold to." : "Bought elsewhere: pick the customer, or create them first."}
+            description={agreed ? "Who gets the replacement, as quoted." : claim.customer ? "The replacement goes to the customer the unit was sold to." : "Bought elsewhere: pick the customer, or create them first."}
             icon={UserIcon}
             tone="blue"
           >
-            {claim.customer ? (
+            {customer ? (
               <div className="space-y-1 text-sm sm:col-span-2">
                 <p className="text-muted-foreground">Customer</p>
                 <p className="font-medium">
-                  {claim.customer.name} <span className="font-normal text-muted-foreground">· {claim.customer.code}</span>
+                  {customer.name} <span className="font-normal text-muted-foreground">· {customer.code}</span>
                 </p>
               </div>
             ) : (
@@ -433,22 +509,24 @@ export function WarrantyInvoiceForm({ title, submitLabel, back, pending, claim, 
                             <FormItem>
                               <FormLabel>Quantity</FormLabel>
                               <FormControl>
-                                <Input className="w-24" inputMode="numeric" {...field} onFocus={(event) => event.currentTarget.select()} onChange={(event) => field.onChange(event.target.value.replace(/\D/g, ""))} />
+                                <Input className="w-24" inputMode="decimal" disabled={agreed !== undefined} {...field} onFocus={(event) => event.currentTarget.select()} onChange={(event) => field.onChange(plainAmount(event.target.value))} />
                               </FormControl>
                               <FormMessage />
                             </FormItem>
                           )}
                         />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="mt-6 text-destructive"
-                          aria-label={`Remove ${line.sku}`}
-                          onClick={() => lines.remove(index)}
-                        >
-                          <Trash2Icon />
-                        </Button>
+                        {!agreed && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="mt-6 text-destructive"
+                            aria-label={`Remove ${line.sku}`}
+                            onClick={() => lines.remove(index)}
+                          >
+                            <Trash2Icon />
+                          </Button>
+                        )}
                       </div>
                       <WarrantyChoiceField
                         control={form.control}
@@ -463,10 +541,12 @@ export function WarrantyInvoiceForm({ title, submitLabel, back, pending, claim, 
               </ul>
             )}
             {form.formState.errors.lines?.message && <p className="text-sm text-destructive">{form.formState.errors.lines.message}</p>}
-            <Button type="button" className="w-full" onClick={() => setPickerOpen(true)}>
-              <PlusIcon />
-              Add a replacement product
-            </Button>
+            {!agreed && (
+              <Button type="button" className="w-full" onClick={() => setPickerOpen(true)}>
+                <PlusIcon />
+                Add a replacement product
+              </Button>
+            )}
             <ProductPickerDialog
               open={pickerOpen}
               onOpenChange={setPickerOpen}
@@ -485,7 +565,11 @@ export function WarrantyInvoiceForm({ title, submitLabel, back, pending, claim, 
                   <FormControl>
                     <Input inputMode="decimal" placeholder="e.g. 2500 (empty: no fee)" disabled={!mayChangeFee} {...field} />
                   </FormControl>
-                  {!mayChangeFee && <FormDescription>The troubleshoot's fee. Only someone allowed to change fees can change it or its VAT.</FormDescription>}
+                  {!mayChangeFee && (
+                    <FormDescription>
+                      {agreed ? "As agreed on the quotation." : "The troubleshoot's fee. Only someone allowed to change fees can change it or its VAT."}
+                    </FormDescription>
+                  )}
                   <FormMessage />
                 </FormItem>
               )}
@@ -498,7 +582,7 @@ export function WarrantyInvoiceForm({ title, submitLabel, back, pending, claim, 
                   <FormControl>
                     <Checkbox checked={field.value} disabled={!mayChangeFee} onCheckedChange={(checked) => field.onChange(checked === true)} />
                   </FormControl>
-                  <FormLabel>Add VAT ({vatRate}%) to the fee</FormLabel>
+                  <FormLabel>Add VAT ({agreed?.feeRate || vatRate}%) to the fee</FormLabel>
                 </FormItem>
               )}
             />
@@ -521,17 +605,20 @@ export function WarrantyInvoiceForm({ title, submitLabel, back, pending, claim, 
               name="paymentMethod"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Payment method</FormLabel>
+                  <FormLabel>
+                    Payment method
+                    {agreed?.isConfirmed && <RequiredMark />}
+                  </FormLabel>
                   <Select value={field.value} onValueChange={field.onChange}>
                     <FormControl>
                       <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Needed to confirm a fee" />
+                        <SelectValue placeholder={agreed?.isConfirmed ? "Choose how the fee was paid" : "Needed to confirm a fee"} />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      {Object.entries(paymentMethodLabels).map(([value, label]) => (
-                        <SelectItem key={value} value={value}>
-                          {label}
+                      {(agreed?.paymentMethods ?? paymentMethods).map((method) => (
+                        <SelectItem key={method} value={method}>
+                          {paymentMethodLabels[method]}
                         </SelectItem>
                       ))}
                     </SelectContent>

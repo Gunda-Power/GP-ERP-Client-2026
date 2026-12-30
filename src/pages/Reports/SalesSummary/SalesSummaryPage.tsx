@@ -134,6 +134,11 @@ export function SalesSummaryPage() {
           pill: "bg-destructive",
         },
         {
+          label: "Credit notes",
+          value: `${data.totals.creditNoteCount.toLocaleString()} · ${format.money(Number(data.totals.creditedNet))}`,
+          pill: "bg-chart-3",
+        },
+        {
           label: "Growth",
           value: percentText(data.totals.growthPercent),
           pill: "bg-chart-2",
@@ -405,6 +410,7 @@ export function SalesSummaryPage() {
                     <TableHead className="text-right">Total with VAT</TableHead>
                     <TableHead className="text-right">Invoices</TableHead>
                     <TableHead className="text-right">Cancelled</TableHead>
+                    <TableHead className="text-right">Credit notes</TableHead>
                     <TableHead className="text-right">Change</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -418,6 +424,9 @@ export function SalesSummaryPage() {
                       <TableCell className="text-right">{one.invoiceCount.toLocaleString()}</TableCell>
                       <TableCell className="text-right text-destructive">
                         {one.cancelledCount > 0 && `${one.cancelledCount} · ${format.money(Number(one.cancelledNet))}`}
+                      </TableCell>
+                      <TableCell className="text-right text-destructive">
+                        {one.creditNoteCount > 0 && `${one.creditNoteCount} · ${format.money(Number(one.creditedNet))}`}
                       </TableCell>
                       <TableCell
                         className={cn(

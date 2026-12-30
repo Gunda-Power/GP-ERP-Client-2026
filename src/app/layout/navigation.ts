@@ -1,4 +1,4 @@
-import { ArrowLeftRightIcon, ArrowUpDownIcon, BarChart3Icon, BoxesIcon, HammerIcon, ShieldAlertIcon, ReceiptIcon, WrenchIcon, ChartGanttIcon, ClipboardListIcon, FileTextIcon, LayoutDashboardIcon, PackageCheckIcon, PackageIcon, PackageOpenIcon, ReceiptTextIcon, ScanBarcodeIcon, ShieldCheckIcon, ShieldIcon, ShoppingCartIcon, SigmaIcon, TruckIcon, UsersIcon, type LucideIcon } from "lucide-react"
+import { ArrowLeftRightIcon, ArrowUpDownIcon, BarChart3Icon, BoxesIcon, HammerIcon, ShieldAlertIcon, ReceiptIcon, Undo2Icon, WrenchIcon, ChartGanttIcon, ClipboardListIcon, FileTextIcon, LayoutDashboardIcon, PackageCheckIcon, PackageIcon, PackageOpenIcon, ReceiptTextIcon, ScanBarcodeIcon, ShieldCheckIcon, ShieldIcon, ShoppingCartIcon, SigmaIcon, TruckIcon, UsersIcon, type LucideIcon } from "lucide-react"
 
 import type { PermissionKey } from "@/app/auth"
 
@@ -34,6 +34,7 @@ export const appPages: AppPage[] = [
   { label: "Sales overview", to: "/sales-overview", icon: ChartGanttIcon, end: false, permission: "SALES_OVERVIEW.VIEW", section: "Sales" },
   { label: "Quotations", to: "/quotations", icon: ReceiptTextIcon, end: false, permission: "QUOTATIONS.VIEW", section: "Sales" },
   { label: "Invoices", to: "/invoices", icon: FileTextIcon, end: false, permission: "INVOICES.VIEW", section: "Sales" },
+  { label: "Credit notes", to: "/credit-notes", icon: Undo2Icon, end: false, permission: "CREDIT_NOTES.VIEW", section: "Sales" },
   { label: "Purchase overview", to: "/purchase-overview", icon: ChartGanttIcon, end: false, permission: "PURCHASE_OVERVIEW.VIEW", section: "Procurement" },
   { label: "Internal requisitions", to: "/internal-requisitions", icon: ClipboardListIcon, end: false, permission: "INTERNAL_REQUISITIONS.VIEW", section: "Procurement" },
   { label: "Purchase orders", to: "/purchase-orders", icon: ShoppingCartIcon, end: false, permission: "PURCHASE_ORDERS.VIEW", section: "Procurement" },
@@ -44,8 +45,10 @@ export const appPages: AppPage[] = [
   { label: "Stock adjustments", to: "/stock-adjustments", icon: ArrowUpDownIcon, end: false, permission: ["STOCK_ADJUSTMENTS.VIEW", "PRODUCTS.ADJUST_STOCK"], section: "Warehouse" },
   { label: "Repair received notes", to: "/repair-received-notes", icon: WrenchIcon, end: false, permission: "REPAIR_RECEIVED_NOTES.VIEW", section: "After sales" },
   { label: "Repairs", to: "/repairs", icon: HammerIcon, end: false, permission: "REPAIRS.VIEW", section: "After sales" },
+  { label: "Repair quotations", to: "/repair-quotations", icon: ReceiptTextIcon, end: false, permission: "REPAIR_QUOTATIONS.VIEW", section: "After sales" },
   { label: "Repair invoices", to: "/repair-invoices", icon: ReceiptIcon, end: false, permission: "REPAIR_INVOICES.VIEW", section: "After sales" },
   { label: "Troubleshoots", to: "/troubleshoots", icon: ShieldAlertIcon, end: false, permission: "TROUBLESHOOTS.VIEW", section: "After sales" },
+  { label: "Warranty quotations", to: "/warranty-quotations", icon: ReceiptTextIcon, end: false, permission: "WARRANTY_QUOTATIONS.VIEW", section: "After sales" },
   { label: "Warranty invoices", to: "/warranty-invoices", icon: ShieldCheckIcon, end: false, permission: "WARRANTY_INVOICES.VIEW", section: "After sales" },
   {
     label: "Reports",

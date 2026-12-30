@@ -13,6 +13,8 @@ export interface SalesSummaryMonth {
   cancelledCount: number
   salesNet: string
   cancelledNet: string
+  creditNoteCount: number
+  creditedNet: string
   net: string
   vat: string
   totalWithVat: string
@@ -27,6 +29,8 @@ export interface SalesSummaryTotals {
   invoiceCount: number
   cancelledCount: number
   cancelledNet: string
+  creditNoteCount: number
+  creditedNet: string
   growthPercent: number | null
   averagePerDay: string
   highestDay: { date: string; net: string } | null

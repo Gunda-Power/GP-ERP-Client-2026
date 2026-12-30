@@ -19,6 +19,7 @@ import { ProductThumbnail } from "@/pages/Products/ProductPicker"
 import { isCancelled as isCancelledOrder } from "@/pages/MoneyDocuments/PurchaseOrders/types"
 import { useOrderReceipt } from "@/pages/GoodsReceivedNotes/api"
 import { GoodsReceivedNoteStatusLabel } from "@/pages/GoodsReceivedNotes/GoodsReceivedNotesPage"
+import { isBeforeStock } from "@/pages/GoodsReceivedNotes/types"
 import { CreateGoodsReceivedNoteButtons, OrderReceiptSection } from "@/pages/GoodsReceivedNotes/OrderReceiptSection"
 import { ConfirmButton } from "@/components/ConfirmButton"
 import {
@@ -39,11 +40,11 @@ function statusBand(status: InternalRequisitionStatus) {
 }
 
 // Cancelling never reaches the IR's PO or GRN: the one made from it is cancelled first (the server refuses otherwise).
-// Only a draft GRN can be cancelled; goods that were received are corrected by a supplier return (not built yet).
+// Only a GRN with nothing in stock can be cancelled; goods that were received are corrected by a supplier return (not built yet).
 function cancelBlockedReason({ purchaseOrder, goodsReceivedNotes }: InternalRequisition) {
   const note = goodsReceivedNotes.find((row) => row.status !== "cancelled")
   if (purchaseOrder && !isCancelledOrder(purchaseOrder.status)) return `Cancel purchase order ${purchaseOrder.purchaseOrderNumber} first.`
-  if (note?.status === "draft") return `Cancel GRN ${note.grnNumber} first.`
+  if (note && isBeforeStock(note.status)) return `Cancel GRN ${note.grnNumber} first.`
   if (note) return `GRN ${note.grnNumber} has received goods, so this can't be cancelled. That needs a supplier return (not built yet).`
   return null
 }

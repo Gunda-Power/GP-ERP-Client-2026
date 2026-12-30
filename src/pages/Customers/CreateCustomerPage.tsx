@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { PlusIcon, SaveIcon } from "lucide-react"
+import { PlusIcon, SaveIcon, XIcon } from "lucide-react"
 import { type ReactNode, useState } from "react"
-import { useForm, useFormContext, useWatch } from "react-hook-form"
+import { useFieldArray, useForm, useFormContext, useWatch } from "react-hook-form"
 import { useNavigate } from "react-router-dom"
 import { z } from "zod"
 import { COUNTRIES } from "@/app/countries"
@@ -18,8 +18,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { fillable } from "@/pages/MoneyDocuments/lineForm"
-import { useCreateCustomer } from "./api"
-import type { Customer, NewCustomer } from "./types"
+import { useCreateCustomer, useSalesPersons } from "./api"
+import type { Birthday, Customer, NewCustomer, SalesPerson } from "./types"
 
 const optionalText = (max: number) => z.string().trim().max(max)
 
@@ -48,12 +48,15 @@ function toFormValues(customer: Customer | undefined, defaultCountry: string): C
     city: customer?.city ?? "",
     district: customer?.district ?? "",
     province: customer?.province ?? "",
-    country: customer?.country ?? defaultCountry,
+    country: customer ? (customer.country ?? "") : defaultCountry,
     contactPerson: customer?.contactPerson ?? "",
     contactPhones: customer?.contactPhones.join(", ") ?? "",
     vatNumber: customer?.vatNumber ?? "",
     tinNumber: customer?.tinNumber ?? "",
     pvNumber: customer?.pvNumber ?? "",
+    seaRegistrationNumber: customer?.seaRegistrationNumber ?? "",
+    salesPersonId: customer?.salesPerson?.id ?? "",
+    birthdays: customer?.birthdays ?? [],
     notes: customer?.notes ?? "",
     isCommissioned: customer?.isCommissioned ?? false,
   }
@@ -65,7 +68,7 @@ function toNewCustomer(values: CustomerValues): NewCustomer {
     type: values.type,
     title: values.type === "B2C" ? values.title || null : null,
     name: values.name,
-    country: values.country,
+    country: values.country || null,
     phones: splitPhones(values.phones),
     email: values.email || null,
     houseNumber: values.houseNumber || null,
@@ -78,13 +81,16 @@ function toNewCustomer(values: CustomerValues): NewCustomer {
     vatNumber: values.vatNumber || null,
     tinNumber: values.tinNumber || null,
     pvNumber: values.pvNumber || null,
+    seaRegistrationNumber: values.seaRegistrationNumber || null,
+    salesPersonId: values.salesPersonId || null,
+    birthdays: values.birthdays,
     notes: values.notes || null,
     isCommissioned: values.isCommissioned,
   }
 }
 
 function partsWithValues(values: CustomerValues) {
-  return optionalPartNames.filter((part) => optionalParts[part].fields.some((field) => values[field] !== ""))
+  return optionalPartNames.filter((part) => optionalParts[part].fields.some((field) => values[field].length > 0))
 }
 
 const phoneList = z
@@ -107,22 +113,36 @@ const schema = z.object({
   city: optionalText(100),
   district: optionalText(100),
   province: optionalText(100),
-  country: z.string().length(3, "Choose a country"),
+  country: z.string(),
   contactPerson: optionalText(200),
   contactPhones: phoneList,
   vatNumber: optionalMatch(/^\d{9}-\d{4}$/, "Enter a VAT number like 109860522-7000"),
   tinNumber: optionalMatch(/^\d{9}$/, "Enter a TIN number like 109860522"),
   pvNumber: optionalMatch(/^PV-\d+$/, "Enter a PV number like PV-00300617"),
+  seaRegistrationNumber: optionalText(100),
+  salesPersonId: z.string(),
+  birthdays: z
+    .array(
+      z.object({
+        role: z.string().trim().min(1, "Enter the role").max(100),
+        name: z.string().trim().min(1, "Enter the name").max(200),
+        date: z.string().min(1, "Choose the date"),
+      }),
+    )
+    .max(20, "Up to 20 birthdays"),
   notes: optionalText(2000),
   isCommissioned: z.boolean(),
 })
 
 const optionalParts = {
   contactPerson: { label: "Contact person", fields: ["contactPerson", "contactPhones"] },
-  tax: { label: "Tax numbers", fields: ["vatNumber", "tinNumber", "pvNumber"] },
+  tax: { label: "Tax and registration", fields: ["vatNumber", "tinNumber", "pvNumber", "seaRegistrationNumber"] },
+  birthdays: { label: "Birthdays", fields: ["birthdays"] },
   notes: { label: "Notes", fields: ["notes"] },
-} satisfies Record<string, { label: string; fields: TextFieldName[] }>
+} satisfies Record<string, { label: string; fields: (TextFieldName | "birthdays")[] }>
 
+// A select can't hold an empty value, so "nothing chosen" has its own.
+const NONE = "none"
 const optionalPartNames = Object.keys(optionalParts) as OptionalPart[]
 const blueBackCardClass =
   "absolute inset-x-0 top-0 h-14 rounded-2xl bg-linear-to-r from-primary/90 via-primary/60 to-primary/30 shadow-md shadow-primary/20"
@@ -130,7 +150,7 @@ const glassCardClass =
   "relative gap-0 overflow-hidden border-white/60 bg-card/75 py-0 shadow-2xl shadow-primary/15 inset-shadow-sm inset-shadow-white/70 backdrop-blur-xl dark:border-white/10 dark:bg-card/70 dark:shadow-black/40 dark:inset-shadow-white/10"
 
 type CustomerValues = z.infer<typeof schema>
-type TextFieldName = Exclude<keyof CustomerValues, "type" | "country" | "isCommissioned">
+type TextFieldName = Exclude<keyof CustomerValues, "type" | "country" | "salesPersonId" | "birthdays" | "isCommissioned">
 type OptionalPart = keyof typeof optionalParts
 
 interface CustomerFormProps {
@@ -155,6 +175,13 @@ interface TextFieldProps {
   placeholder: string
   required?: boolean
   keyboard?: "tel" | "email"
+}
+
+interface BirthdayFieldProps {
+  index: number
+  name: keyof Birthday
+  label: string
+  placeholder?: string
 }
 
 export function CreateCustomerPage() {
@@ -196,7 +223,7 @@ export function CustomerForm({ title, submitLabel, back, pending, customer, onSu
 
   const removePart = (part: OptionalPart) => {
     setShownParts((parts) => new Set([...parts].filter((shown) => shown !== part)))
-    optionalParts[part].fields.forEach((field) => form.setValue(field, "", { shouldDirty: true }))
+    optionalParts[part].fields.forEach((field) => form.setValue(field, field === "birthdays" ? [] : "", { shouldDirty: true }))
   }
 
   const saveCustomer = (values: CustomerValues) => onSubmit(toNewCustomer(values))
@@ -232,6 +259,7 @@ export function CustomerForm({ title, submitLabel, back, pending, customer, onSu
                     required
                   />
                   <TextField name="email" label="Email" placeholder="name@company.lk" keyboard="email" />
+                  <SalesPersonField current={customer?.salesPerson ?? null} />
                 </Part>
               </div>
               <Part title="Address" divided>
@@ -253,12 +281,18 @@ export function CustomerForm({ title, submitLabel, back, pending, customer, onSu
                 </Part>
               )}
               {shownParts.has("tax") && (
-                <Part title="Tax numbers" divided onRemove={() => removePart("tax")}>
-                  <div className="grid gap-3 sm:grid-cols-3">
+                <Part title="Tax and registration" divided onRemove={() => removePart("tax")}>
+                  <div className="grid gap-3 sm:grid-cols-2">
                     <TextField name="vatNumber" label="VAT" placeholder="109860522-7000" />
                     <TextField name="tinNumber" label="TIN" placeholder="109860522" />
                     <TextField name="pvNumber" label="PV" placeholder="PV-00300617" />
+                    <TextField name="seaRegistrationNumber" label="SLSEA" placeholder="SLSEA/SBS/00309" />
                   </div>
+                </Part>
+              )}
+              {shownParts.has("birthdays") && (
+                <Part title="Birthdays" divided onRemove={() => removePart("birthdays")}>
+                  <BirthdayFields />
                 </Part>
               )}
               {shownParts.has("notes") && (
@@ -400,14 +434,15 @@ function CountryField() {
       name="country"
       render={({ field }) => (
         <FormItem>
-          <FieldLabel label="Country" required />
-          <Select value={field.value} onValueChange={field.onChange}>
+          <FieldLabel label="Country" />
+          <Select value={field.value || NONE} onValueChange={(code) => field.onChange(code === NONE ? "" : code)}>
             <FormControl>
               <SelectTrigger className={cn(fillable, "w-full")}>
-                <SelectValue placeholder="Choose a country" />
+                <SelectValue />
               </SelectTrigger>
             </FormControl>
             <SelectContent>
+              <SelectItem value={NONE}>Not known</SelectItem>
               {Object.entries(COUNTRIES).map(([code, name]) => (
                 <SelectItem key={code} value={code}>
                   {name}
@@ -415,6 +450,100 @@ function CountryField() {
               ))}
             </SelectContent>
           </Select>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  )
+}
+
+function SalesPersonField({ current }: { current: SalesPerson | null }) {
+  const { control } = useFormContext<CustomerValues>()
+  const { data: offered = [] } = useSalesPersons()
+
+  // Someone who left the list stays on their customers until another is chosen.
+  const salesPersons = current && !offered.some((person) => person.id === current.id) ? [current, ...offered] : offered
+
+  return (
+    <FormField
+      control={control}
+      name="salesPersonId"
+      render={({ field }) => (
+        <FormItem>
+          <FieldLabel label="Sales person" />
+          <Select value={field.value || NONE} onValueChange={(id) => field.onChange(id === NONE ? "" : id)}>
+            <FormControl>
+              <SelectTrigger className={cn(fillable, "w-full")}>
+                <SelectValue />
+              </SelectTrigger>
+            </FormControl>
+            <SelectContent>
+              <SelectItem value={NONE}>No sales person</SelectItem>
+              {salesPersons.map((person) => (
+                <SelectItem key={person.id} value={person.id}>
+                  {person.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  )
+}
+
+function BirthdayFields() {
+  const { control } = useFormContext<CustomerValues>()
+  const { fields, append, remove } = useFieldArray({ control, name: "birthdays" })
+
+  return (
+    <div className="space-y-3">
+      {fields.map((birthday, index) => (
+        <div key={birthday.id} className="grid items-start gap-3 sm:grid-cols-[1fr_1.4fr_1fr_auto]">
+          <BirthdayField index={index} name="role" label="Role" placeholder="Director" />
+          <BirthdayField index={index} name="name" label="Name" placeholder="Nimal Perera" />
+          <BirthdayField index={index} name="date" label="Birthday" />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="text-muted-foreground sm:mt-6"
+            aria-label="Remove this birthday"
+            onClick={() => remove(index)}
+          >
+            <XIcon />
+          </Button>
+        </div>
+      ))}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="rounded-full border-dashed"
+        disabled={fields.length >= 20}
+        onClick={() => append({ role: "", name: "", date: "" })}
+      >
+        <PlusIcon />
+        Add a birthday
+      </Button>
+    </div>
+  )
+}
+
+function BirthdayField({ index, name, label, placeholder }: BirthdayFieldProps) {
+  const { control } = useFormContext<CustomerValues>()
+
+  return (
+    <FormField
+      control={control}
+      name={`birthdays.${index}.${name}`}
+      render={({ field }) => (
+        <FormItem>
+          <FieldLabel label={label} required />
+          <FormControl>
+            <Input className={fillable} type={name === "date" ? "date" : "text"} placeholder={placeholder} {...field} />
+          </FormControl>
           <FormMessage />
         </FormItem>
       )}

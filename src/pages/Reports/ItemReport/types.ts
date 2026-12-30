@@ -1,3 +1,4 @@
+import type { CreditNoteType } from "@/pages/MoneyDocuments/CreditNotes/types"
 import type { PaymentMethod } from "@/pages/MoneyDocuments/Invoices/types"
 
 export type InvoiceType = "sales" | "service" | "warranty"
@@ -33,7 +34,34 @@ export interface ItemReportRow {
   lineTotal: number
 }
 
+// One line of a credit note approved in the period.
+export interface ItemReportCredit {
+  id: number
+  creditNoteId: number
+  creditNoteNumber: string
+  type: CreditNoteType
+  date: string
+  invoiceNumber: string
+  customerName: string
+  sku: string
+  productName: string
+  // Units that came back; 0 on an amount only.
+  quantity: number
+  lineTotal: number
+}
+
+interface Sums {
+  quantity: number
+  subtotal: number
+  discount: number
+  vat: number
+  total: number
+}
+
 export interface ItemReport {
   rows: ItemReportRow[]
-  totals: { lines: number; quantity: number; subtotal: number; discount: number; vat: number; total: number }
+  totals: Sums & { lines: number }
+  creditNotes: { rows: ItemReportCredit[]; totals: Sums & { lines: number } }
+  // Sales: totals less creditNotes.totals.
+  net: Sums
 }

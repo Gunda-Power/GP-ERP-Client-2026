@@ -1,5 +1,6 @@
 import { company } from "@/app/company"
 import type { InvoiceCustomer, InvoiceItem, InvoiceSerialPick, InvoiceStatus, PaymentMethod, WarrantyChoice } from "@/pages/MoneyDocuments/Invoices/types"
+import type { QuotationStatus } from "@/pages/MoneyDocuments/Quotations/types"
 import type { TroubleshootStatus } from "@/pages/Troubleshoots/types"
 
 // A warranty invoice (docs/plans/after-sales.md D5, D24, D26) issues a warranty claim's replacement: every claim is
@@ -7,7 +8,9 @@ import type { TroubleshootStatus } from "@/pages/Troubleshoots/types"
 // gets; the claim's fee, if any, is its charge (VAT unless left off). The unit is scanned on the draft; a 0.00 draft is
 // finalized at once, one with a fee once its payment or credit is confirmed. Finalizing sells the unit to the customer
 // and makes a delivery note; issuing that note issues the claim. Cancelling a finalized one is the Reverse issue: the
-// unit goes back into stock and the claim back to waiting for its invoice. Status and payment labels are the invoice's
+// unit goes back into stock and the claim back to waiting for its invoice. It can be made from the claim's quotation
+// (../WarrantyQuotations): it then has the quotation's customer, products, quantities and fee, which can't be changed,
+// and starts confirmed as the quotation was. Status and payment labels are the invoice's
 // (pages/Invoices/types.ts).
 interface Person {
   id: string
@@ -39,6 +42,9 @@ export interface WarrantyInvoiceSummary {
   customer: { id: string; code: string; name: string }
   warrantyClaimId: number
   warrantyClaim: WarrantyClaimSummary
+  // The quotation it was made from, if any.
+  quotationId: number | null
+  quotation: { id: number; quotationNumber: string; status: QuotationStatus } | null
   paymentMethod: PaymentMethod | null
   paymentDetails: string | null
   // "2026-12-09"
@@ -130,9 +136,12 @@ export interface WarrantyInvoiceFields {
   letterReceived: boolean
 }
 
-export interface NewWarrantyInvoice extends WarrantyInvoiceFields {
+export interface NewWarrantyInvoice extends Omit<WarrantyInvoiceFields, "customerId" | "fee" | "addVat">, Partial<Pick<WarrantyInvoiceFields, "customerId" | "fee" | "addVat">> {
   // A troubleshoot confirmed for replacement (emailed or not) without a live warranty invoice.
   troubleshootId: number
+  // The claim's open quotation: the customer and the fee are then its, so they aren't sent, and the lines are its
+  // products and quantities in its order, each with its warranty.
+  quotationId?: number
 }
 
 export type WarrantyInvoiceUpdate = Partial<WarrantyInvoiceFields> & { id: number }

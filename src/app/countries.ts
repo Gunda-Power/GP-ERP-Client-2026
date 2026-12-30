@@ -261,8 +261,8 @@ export function useHomeCountry() {
   return useSettings().data?.country
 }
 
-/** A country for a printed or shown address: its name, or "" for the company's own country, which addresses leave out. */
+/** A country for a printed or shown address: its name, or "" for the company's own country, which addresses leave out, or an unknown one. */
 export function useAddressCountry() {
   const home = useHomeCountry()
-  return useCallback((code: string) => (code === home ? "" : countryName(code)), [home])
+  return useCallback((code: string | null) => (code === null || code === home ? "" : countryName(code)), [home])
 }

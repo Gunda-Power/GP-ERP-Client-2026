@@ -48,12 +48,10 @@ export function CustomerPage() {
     )
   }
 
-  // Set by the system from invoices: active = invoiced in the last 6 months, dormant = nothing for over 18 months.
-  const activity = customer.isDormant
-    ? { label: "Dormant", dot: "bg-chart-3", text: "text-chart-3 bg-chart-3/10" }
-    : customer.isActive
-      ? { label: "Active", dot: "bg-status-confirmed", text: "text-status-confirmed bg-status-confirmed/10" }
-      : { label: "Inactive", dot: "bg-muted-foreground/60", text: "text-muted-foreground bg-muted" }
+  // Set by the system from invoices: active = invoiced within a year.
+  const activity = customer.isActive
+    ? { label: "Active", dot: "bg-status-confirmed", text: "text-status-confirmed bg-status-confirmed/10" }
+    : { label: "Inactive", dot: "bg-muted-foreground/60", text: "text-muted-foreground bg-muted" }
 
   const name = customer.type === "B2C" && customer.title ? `${customer.title} ${customer.name}` : customer.name
 
@@ -174,13 +172,14 @@ export function CustomerPage() {
             <DetailRow label="Contact phone" copy={customer.contactPhones.join(", ")}>
               {phoneLinks(customer.contactPhones)}
             </DetailRow>
+            <DetailRow label="Sales person">{customer.salesPerson?.name}</DetailRow>
           </DetailSection>
           <DetailSection title="Address">
             <DetailRow label="Address" copy={address}>
               {address}
             </DetailRow>
             <DetailRow label="District">{region}</DetailRow>
-            <DetailRow label="Country">{countryName(customer.country)}</DetailRow>
+            <DetailRow label="Country">{customer.country && countryName(customer.country)}</DetailRow>
           </DetailSection>
           <DetailSection title="Tax and registration">
             <DetailRow label="VAT number" copy={customer.vatNumber}>
@@ -192,7 +191,19 @@ export function CustomerPage() {
             <DetailRow label="PV number" copy={customer.pvNumber}>
               {customer.pvNumber}
             </DetailRow>
+            <DetailRow label="SLSEA number" copy={customer.seaRegistrationNumber}>
+              {customer.seaRegistrationNumber}
+            </DetailRow>
           </DetailSection>
+          {customer.birthdays.length > 0 && (
+            <DetailSection title="Birthdays">
+              {customer.birthdays.map((birthday) => (
+                <DetailRow key={`${birthday.role} ${birthday.name}`} label={birthday.role}>
+                  {birthday.name} · <span className="tabular-nums">{format.date(birthday.date)}</span>
+                </DetailRow>
+              ))}
+            </DetailSection>
+          )}
         </div>
         <div className="space-y-8">
           <section className="space-y-2">

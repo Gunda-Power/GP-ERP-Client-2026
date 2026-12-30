@@ -10,6 +10,7 @@ import { TopBarActions } from "@/components/TopBarActions"
 import { BackButton } from "@/components/TopBarButton"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -28,6 +29,7 @@ function toFormValues(product: Product | undefined): ProductValues {
     title: product?.title ?? "",
     categoryId: product?.categoryId ?? "",
     trackingType: product?.trackingType ?? "quantity",
+    soldInFractions: product?.soldInFractions ?? false,
     warrantyMonths: textOrEmpty(product?.warrantyMonths),
     price: textOrEmpty(product?.price),
     cost: textOrEmpty(product?.cost),
@@ -45,6 +47,7 @@ function toFormValues(product: Product | undefined): ProductValues {
 function toNewProduct(values: ProductValues): NewProduct {
   return {
     ...values,
+    soldInFractions: values.trackingType === "quantity" && values.soldInFractions,
     warrantyMonths: Number(values.warrantyMonths),
     price: Number(values.price),
     cost: Number(values.cost),
@@ -72,6 +75,7 @@ const schema = z.object({
   title: z.string().trim().min(1, "Title is required").max(200),
   categoryId: z.string().min(1, "Choose a category"),
   trackingType: z.enum(["quantity", "serial"]),
+  soldInFractions: z.boolean(),
   warrantyMonths: wholeNumber,
   price: optionalAmount,
   cost: optionalAmount,
@@ -111,7 +115,7 @@ const glassCardClass =
   "relative gap-0 overflow-hidden border-white/60 bg-card/75 py-0 shadow-2xl shadow-primary/15 inset-shadow-sm inset-shadow-white/70 backdrop-blur-xl dark:border-white/10 dark:bg-card/70 dark:shadow-black/40 dark:inset-shadow-white/10"
 
 type ProductValues = z.infer<typeof schema>
-type TextFieldName = Exclude<keyof ProductValues, "categoryId" | "trackingType" | "imageUrl">
+type TextFieldName = Exclude<keyof ProductValues, "categoryId" | "trackingType" | "soldInFractions" | "imageUrl">
 type OptionalPart = keyof typeof optionalParts
 
 interface ProductFormProps {
@@ -217,7 +221,7 @@ export function ProductForm({ title, submitLabel, back, pending, product, onSubm
                 </Part>
               </div>
               <Part title="Stock and price" divided>
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid items-start gap-3 sm:grid-cols-3">
                   <TrackingField savedTracking={product?.trackingType} />
                   <TextField
                     name="warrantyMonths"
@@ -407,8 +411,28 @@ function TrackingField({ savedTracking }: { savedTracking?: TrackingType }) {
             </SelectContent>
           </Select>
           {trackingChanged && <p className="text-xs text-status-open">{trackingChangeWarnings[tracking]}</p>}
+          {tracking === "quantity" && <FractionsField />}
           <FormMessage />
         </FormItem>
+      )}
+    />
+  )
+}
+
+function FractionsField() {
+  const { control } = useFormContext<ProductValues>()
+
+  return (
+    <FormField
+      control={control}
+      name="soldInFractions"
+      render={({ field }) => (
+        <label className="flex items-start gap-2 text-xs">
+          <Checkbox checked={field.value} onCheckedChange={(checked) => field.onChange(checked === true)} />
+          <span>
+            Sold in fractions <span className="text-muted-foreground">(e.g. 1.5 m of cable). Leave it off for goods counted in whole units.</span>
+          </span>
+        </label>
       )}
     />
   )

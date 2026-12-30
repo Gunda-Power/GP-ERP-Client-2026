@@ -431,6 +431,13 @@ export function WarrantyInvoicePage() {
         <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
           <Info label="Status">{status === "cancelledAfterFinalized" ? "Issue reversed" : statusLabels[status]}</Info>
           <Info label="Draft number">{invoice.draftNumber}</Info>
+          {invoice.quotation && (
+            <Info label="Quotation">
+              <DocumentLink permission="WARRANTY_QUOTATIONS.VIEW" to={`/warranty-quotations/${invoice.quotation.id}`}>
+                {invoice.quotation.quotationNumber}
+              </DocumentLink>
+            </Info>
+          )}
           <Info label="Payment details">{invoice.paymentDetails}</Info>
           <Info label="Due date">{format.date(invoice.dueDate)}</Info>
           <Info label="Faulty unit's warranty ends">{claim.faultyWarrantyEndsAt && format.date(claim.faultyWarrantyEndsAt)}</Info>

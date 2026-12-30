@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAdvancedSearch, useBranchFilter } from "@/lib/listParams"
 import { cn } from "@/lib/utils"
 import { useQuotations, useQuotationCount, useQuotationSearch } from "./api"
-import { isCancelled, type QuotationStatus, type QuotationSummary } from "./types"
+import { isCancelled, statusLabels, type QuotationStatus, type QuotationSummary } from "./types"
 
 // Where a status sits on the Created → Confirmed → Invoiced line, and its colours. A cancelled quotation stops in red
 // at the step it had reached.
@@ -47,24 +47,6 @@ function progressOf(status: QuotationStatus) {
     default:
       return { reached: 0, stopped: false, fill: "bg-status-open", text: "text-status-open", ring: "ring-status-open/25" }
   }
-}
-
-const statusLabels: Record<QuotationStatus, string> = {
-  draft: "Draft",
-  pending: "Pending approval",
-  approved: "Approved",
-  rejected: "Rejected",
-  active: "Active",
-  accepted: "Accepted",
-  declined: "Declined",
-  expired: "Expired",
-  cancelled: "Cancelled",
-  cancelledAfterCredit: "Cancelled after credit",
-  cancelledAfterPayment: "Cancelled after payment",
-  creditConfirmed: "Credit confirmed",
-  paymentConfirmed: "Payment confirmed",
-  invoiceCreated: "Invoice created",
-  cancelledAfterFinalized: "Cancelled after invoiced",
 }
 
 const progressSteps = ["Created", "Confirmed", "Invoiced"]

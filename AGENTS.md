@@ -45,6 +45,9 @@ GP ERP holds the company's money and stock. Every design and every change follow
   showed as `expectedGrandTotal`, a check only: when the server's differs it saves nothing and the form shows
   `TotalsChangedDialog`. Other forms still preview with `lineAmounts` (`pages/MoneyDocuments/lineForm.ts`), matching their
   server's version 1.
+- A quantity can have 2 decimals (1.5 m of cable) when its product is `soldInFractions`; every other product is sold in
+  whole units. A quantity box takes `plainAmount` and is checked with `quantityText`, and quantities are added with
+  `sumQuantities` (all in `lineForm.ts`), never with `+`.
 - Loading, caching, syncing, merging and showing data never round, convert or recalculate an amount. A cached row
   holds exactly what the server sent.
 - Rounding rules, VAT calculation, decimal precision and how amounts are stored or sent change only with the user's
@@ -124,8 +127,8 @@ src/
 │     ├─ <Name>Page.tsx    ← the page and its sub-pages (create, detail, edit), dialogs
 │     ├─ api.ts            ← API calls + TanStack Query hooks
 │     └─ types.ts          ← data types for the feature
-│  └─ MoneyDocuments/      ← every document with amounts: Quotations, Invoices, RepairInvoices, WarrantyInvoices,
-│                            PurchaseOrders. The shared amount files sit at its top (README.md lists them); these
+│  └─ MoneyDocuments/      ← every document with amounts: Quotations, Invoices, RepairQuotations, RepairInvoices,
+│                            WarrantyQuotations, WarrantyInvoices, PurchaseOrders. The shared amount files sit at its top (README.md lists them); these
 │                            documents use them and never calculate or lay out amounts on their own
 ├─ router.tsx        ← every route, in one place
 ├─ components/
@@ -142,7 +145,7 @@ src/
 │  ├─ DetailRows.tsx     ← DetailSection and DetailRow: label and value rows with Copy (customer, supplier pages)
 │  ├─ ConfirmButton.tsx  ← top-bar button that confirms in a dialog before it acts
 │  ├─ ReasonButton.tsx   ← the same, for actions that need a reason (reject, cancel)
-│  ├─ ApprovalHistory.tsx ← every approve and reject decision of an IR, PO or stock transfer
+│  ├─ ApprovalHistory.tsx ← every approve and reject decision of an IR, PO, GRN, credit note or stock transfer
 │  ├─ StatusPill.tsx     ← coloured status/type label
 │  ├─ BranchFilter.tsx   ← My branch / All branches / one branch, on document lists and overviews
 │  ├─ WarehouseSelect.tsx ← the warehouse a worker picks where goods are handled
@@ -197,7 +200,7 @@ Import with the `@/` alias (`@/components/...`), never long relative paths.
 | Load / save data | TanStack Query hooks | `pages/<Feature>/api.ts` |
 | Live updates | automatic: one server-sent events stream for the whole app (`GET /events`, opened in AppLayout); each part kept live is a `LiveHandler` (its events, what to reload when the stream (re)opens or sends `resync`) added in `useLiveEvents` | `app/liveEvents.ts` |
 | Live stock | automatic: read stock from `useProducts()` / `useProduct(id)`; it updates within a second of any change. Every product carries `stockAvailable` (what can be sold), `stockCommitted`, `stockInTransit` and `stockOnHand` (`[{ warehouseId, onHand }]`, warehouses holding some; `onHandIn(product, warehouseId)` in `pages/Products/types.ts`). A new product query must pass its response through `withLatestStock(List)` and use a `["products", "list", …]` or `["products", "detail", id]` key | `app/liveStock.ts`, `pages/Products/stock.ts` |
-| Live lists | automatic: the documents (`useQuotations()`, `useInvoices()`, `useDeliveryNotes()`, `useInternalRequisitions()`, `usePurchaseOrders()`, `useGoodsReceivedNotes()`) and master data (`useCustomers()`, `useSuppliers()`, `useProducts()`) load every row once per session (documents: only their window, see above; master data in one request from `GET /<list>/sync`, as lean rows: `CustomerRow`, `SupplierRow`, `ProductRow`, never cost; a full record is `useCustomer(id)` etc.); changes by anyone reach the list (and an open record) within a second; a deleted quotation, customer, supplier or product leaves the list | `app/liveList.ts` (`liveList`, `mergeRows`), set up in `pages/<Feature>/live.ts` |
+| Live lists | automatic: the documents (`useQuotations()`, `useInvoices()`, `useCreditNotes()`, `useDeliveryNotes()`, `useInternalRequisitions()`, `usePurchaseOrders()`, `useGoodsReceivedNotes()`) and master data (`useCustomers()`, `useSuppliers()`, `useProducts()`) load every row once per session (documents: only their window, see above; master data in one request from `GET /<list>/sync`, as lean rows: `CustomerRow`, `SupplierRow`, `ProductRow`, never cost; a full record is `useCustomer(id)` etc.); changes by anyone reach the list (and an open record) within a second; a deleted quotation, customer, supplier or product leaves the list | `app/liveList.ts` (`liveList`, `mergeRows`), set up in `pages/<Feature>/live.ts` |
 | Toast message | `toast.success("…")` / `toast.error("…")` from `sonner` | — |
 | Profile menu (far right of top bar) | automatic; also holds the Mode picker (light/dark/system) | `app/layout/ProfileMenu.tsx` |
 | Light/dark and the app's look | automatic for every page that uses theme tokens. The app is two parts, the sidebar and the page area (`AppLayout`, plain `--background`), split by one line; only the login page shows the scenes. Light and dark only, no colour themes or background pictures in the app | `app/theme.ts`, `index.css`, `app/layout/AppLayout.tsx` |
@@ -340,6 +343,10 @@ pattern is settled (list, form, settings, dashboard), add it here and to the ski
 | `/internal-requisitions/create` | `pages/InternalRequisitions/CreateInternalRequisitionPage.tsx`, `pages/Products/ProductPicker.tsx` |
 | `/internal-requisitions/:id` | `pages/InternalRequisitions/InternalRequisitionPage.tsx` |
 | `/internal-requisitions/:id/edit` | `pages/InternalRequisitions/EditInternalRequisitionPage.tsx` |
+| `/credit-notes` | `pages/MoneyDocuments/CreditNotes/CreditNotesPage.tsx` |
+| `/credit-notes/create` | `pages/MoneyDocuments/CreditNotes/CreateCreditNotePage.tsx` (from an invoice: `?invoiceId=`) |
+| `/credit-notes/:id` | `pages/MoneyDocuments/CreditNotes/CreditNotePage.tsx` |
+| `/credit-notes/:id/edit` | `pages/MoneyDocuments/CreditNotes/EditCreditNotePage.tsx` |
 | `/purchase-orders` | `pages/MoneyDocuments/PurchaseOrders/PurchaseOrdersPage.tsx` |
 | `/purchase-orders/create` | `pages/MoneyDocuments/PurchaseOrders/CreatePurchaseOrderPage.tsx` |
 | `/purchase-orders/:id` | `pages/MoneyDocuments/PurchaseOrders/PurchaseOrderPage.tsx` |
@@ -362,6 +369,9 @@ pattern is settled (list, form, settings, dashboard), add it here and to the ski
 | `/repairs` | `pages/Repairs/RepairsPage.tsx` |
 | `/repairs/create`, `/:id/edit` | `pages/Repairs/CreateRepairPage.tsx` |
 | `/repairs/:id` | `pages/Repairs/RepairPage.tsx` |
+| `/repair-quotations` | `pages/MoneyDocuments/RepairQuotations/RepairQuotationsPage.tsx` |
+| `/repair-quotations/create`, `/:id/edit` | `pages/MoneyDocuments/RepairQuotations/CreateRepairQuotationPage.tsx` |
+| `/repair-quotations/:id` | `pages/MoneyDocuments/RepairQuotations/RepairQuotationPage.tsx` |
 | `/repair-invoices` | `pages/MoneyDocuments/RepairInvoices/RepairInvoicesPage.tsx` |
 | `/repair-invoices/create`, `/:id/edit` | `pages/MoneyDocuments/RepairInvoices/CreateRepairInvoicePage.tsx` |
 | `/repair-invoices/:id` | `pages/MoneyDocuments/RepairInvoices/RepairInvoicePage.tsx` |
@@ -369,6 +379,9 @@ pattern is settled (list, form, settings, dashboard), add it here and to the ski
 | `/troubleshoots/create`, `/:id/edit` | `pages/Troubleshoots/CreateTroubleshootPage.tsx` |
 | `/troubleshoots/:id` | `pages/Troubleshoots/TroubleshootPage.tsx` |
 | `/troubleshoots/:id/email` | `pages/Troubleshoots/TroubleshootEmailPage.tsx` |
+| `/warranty-quotations` | `pages/MoneyDocuments/WarrantyQuotations/WarrantyQuotationsPage.tsx` |
+| `/warranty-quotations/create`, `/:id/edit` | `pages/MoneyDocuments/WarrantyQuotations/CreateWarrantyQuotationPage.tsx` |
+| `/warranty-quotations/:id` | `pages/MoneyDocuments/WarrantyQuotations/WarrantyQuotationPage.tsx` |
 | `/warranty-invoices` | `pages/MoneyDocuments/WarrantyInvoices/WarrantyInvoicesPage.tsx` |
 | `/warranty-invoices/create`, `/:id/edit` | `pages/MoneyDocuments/WarrantyInvoices/CreateWarrantyInvoicePage.tsx` |
 | `/warranty-invoices/:id` | `pages/MoneyDocuments/WarrantyInvoices/WarrantyInvoicePage.tsx` |
@@ -401,8 +414,9 @@ data, the page shows it, with PDF and Excel export. Each report has its own `<NA
 shows the sidebar sections.
 
 Plans for stock, branches and numbering: `../GP-ERP-Server/docs/plans/warehouses.md`; after sales:
-`after-sales.md`; serial numbers: `serial-numbers.md` (same folder). Quotations and invoices are sales only; repairs and
-warranty claims have their own invoices and pages.
+`after-sales.md` and `after-sales-quotations.md`; serial numbers: `serial-numbers.md` (same folder). `/quotations` and
+`/invoices` are sales only; repairs and warranty claims have their own quotations, invoices and pages. While a repair or
+claim has an open quotation, its invoice is made from it (`openQuotationOf` in `RepairQuotations/types.ts`).
 
 ## Roles and branches
 

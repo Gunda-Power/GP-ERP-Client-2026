@@ -1,22 +1,39 @@
-import type { DocumentSupplier } from "@/pages/InternalRequisitions/types"
+import type { Approval, DocumentSupplier } from "@/pages/InternalRequisitions/types"
 import type { TrackingType } from "@/pages/Products/types"
 import type { PurchaseOrderStatus } from "@/pages/MoneyDocuments/PurchaseOrders/types"
 
 // Mirrors GoodsReceivedNoteStatus in GP-ERP-Server/prisma/schema.prisma. A draft holds entered deliveries with nothing in
-// stock; marking it partially completed puts them into stock (still editable); completed and completedIncomplete (with a
-// reason) are final. Only a draft can be cancelled: goods that went into stock are corrected by a return, not a cancel.
-export type GoodsReceivedNoteStatus = "draft" | "partiallyCompleted" | "completed" | "completedIncomplete" | "cancelled"
+// stock. It is submitted (pending), then approved or rejected, once, before its first goods go into stock; when Admin →
+// Approvals turns that off, a draft goes straight into stock. Marking it partially completed puts the deliveries into
+// stock (still editable); completed and completedIncomplete (with a reason) are final. It can be cancelled only before
+// goods are in stock: after that they are corrected by a return, not a cancel.
+export type GoodsReceivedNoteStatus =
+  | "draft"
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "partiallyCompleted"
+  | "completed"
+  | "completedIncomplete"
+  | "cancelled"
 
 export const statusLabels: Record<GoodsReceivedNoteStatus, string> = {
   draft: "Draft",
+  pending: "Pending approval",
+  approved: "Approved",
+  rejected: "Rejected",
   partiallyCompleted: "Partially completed",
   completed: "Completed",
   completedIncomplete: "Completed (incomplete delivery)",
   cancelled: "Cancelled",
 }
 
+// Nothing of it is in stock yet, so it can still be cancelled.
+export const isBeforeStock = (status: GoodsReceivedNoteStatus) =>
+  status === "draft" || status === "pending" || status === "approved" || status === "rejected"
+
 // Deliveries can be entered and edited until it is completed or cancelled.
-export const isReceiving = (status: GoodsReceivedNoteStatus) => status === "draft" || status === "partiallyCompleted"
+export const isReceiving = (status: GoodsReceivedNoteStatus) => isBeforeStock(status) || status === "partiallyCompleted"
 
 // "Short −2", "Excess +3", or "" when what arrived matches the order.
 export function balanceLabel(item: { shortQuantity: number; excessQuantity: number }) {
@@ -109,6 +126,10 @@ export interface GoodsReceivedNote extends Omit<GoodsReceivedNoteSummary, "suppl
   cancelReason: string | null
   canceller: Person | null
   cancelledAt: string | null
+  // Oldest first.
+  approvals: Approval[]
+  // A draft that must be submitted and approved before its goods go into stock.
+  needsApproval: boolean
 }
 
 // What an IR's order (its purchase order, or the IR itself when international) has received on its GRN.

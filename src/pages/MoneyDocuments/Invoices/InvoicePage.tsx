@@ -1,10 +1,11 @@
-import { BanIcon, CheckIcon, PencilIcon, ScanBarcodeIcon, TruckIcon, Undo2Icon, UserCheckIcon, XIcon } from "lucide-react"
+import { BanIcon, CheckIcon, PencilIcon, ReceiptTextIcon, ScanBarcodeIcon, TruckIcon, Undo2Icon, UserCheckIcon, XIcon } from "lucide-react"
 import { Fragment, useState, type ReactNode } from "react"
 import { Link, Navigate, useParams } from "react-router-dom"
 import { company } from "@/app/company"
 import { useCan, useMe } from "@/app/auth"
 import { useFormat, useSettings } from "@/app/settings"
 import { DetailSkeleton } from "@/components/DetailCard"
+import { DocumentLink } from "@/components/DocumentLink"
 import { warrantyLabel } from "@/pages/Products/types"
 import { LineBreakdown } from "@/pages/MoneyDocuments/LineBreakdown"
 import { QueryError, SetupNeeded } from "@/components/StatusView"
@@ -23,6 +24,8 @@ import { useAddressCountry } from "@/app/countries"
 import { ProductThumbnail } from "@/pages/Products/ProductPicker"
 import { ConfirmButton } from "@/components/ConfirmButton"
 import { fromCents, toCents } from "@/pages/MoneyDocuments/preview"
+import { CreditNoteStatusLabel } from "@/pages/MoneyDocuments/CreditNotes/CreditNoteStatus"
+import { typeLabels as creditNoteTypeLabels } from "@/pages/MoneyDocuments/CreditNotes/types"
 import { DeliveryNoteStatusLabel } from "@/pages/DeliveryNotes/DeliveryNoteStatus"
 import {
   useCancelInvoice,
@@ -134,9 +137,12 @@ export function InvoicePage() {
     ? null
     : liveNote.status === "draft"
       ? `Cancel delivery note ${liveNote.deliveryNoteNumber} first`
-      : `Delivery note ${liveNote.deliveryNoteNumber} can't be cancelled: the goods have left. This needs a customer return (not built yet).`
+      : `Delivery note ${liveNote.deliveryNoteNumber} can't be cancelled: the goods have left. Create a credit note instead.`
 
   const needsNewNote = isFinalized && !cancelAsked && invoice.deliveryNote?.status === "cancelled"
+
+  // The server refuses the rest: while the goods are here the invoice is cancelled instead; an imported one can't be.
+  const canCredit = isFinalized && !cancelAsked && (invoice.isImported || liveNote?.status === "issued" || liveNote?.status === "delivered")
 
   // Who did it and when, e.g. "6 Nov 2026, 10:15 by Nimal".
   const when = (at: string | null, by: { name: string } | null) =>
@@ -250,6 +256,9 @@ export function InvoicePage() {
             pending={createNewDeliveryNote.isPending}
             onConfirm={(close) => createNewDeliveryNote.mutate(invoice.id, { onSuccess: close })}
           />
+        )}
+        {canCredit && can("CREDIT_NOTES.CREATE") && (
+          <TopBarButton to={`/credit-notes/create?invoiceId=${invoice.id}`} icon={ReceiptTextIcon} label="Create credit note" />
         )}
         {!isCancelled(status) && !isFinalized && !cancelAsked && !invoice.isImported && can("INVOICES.CANCEL") && (
           <ReasonButton
@@ -569,6 +578,7 @@ export function InvoicePage() {
           {isCancelled(status) && <Info label="Cancel reason">{invoice.cancelReason}</Info>}
         </dl>
       </Card>
+      {invoice.creditNotes.length > 0 && <CreditNotes invoice={invoice} />}
       {isDraft && unscanned > 0 && (
         <p className="text-sm text-destructive">
           {unscanned} unit(s) still need a serial number before the invoice can be finalized.
@@ -654,12 +664,47 @@ function SerialList({ picks, quantity, showCount }: { picks: Invoice["serialPick
       )}
       <span className="font-mono">
         {picks
-          .map(({ serialItem }) =>
-            [serialItem.serialNumber, ...serialItem.accessories.map((accessory) => `${accessory.accessory.name} ${accessory.serialNumber}`)].join(" · "),
+          .map(({ serialItem, isReturned }) =>
+            [isReturned ? `${serialItem.serialNumber} (returned)` : serialItem.serialNumber, ...serialItem.accessories.map((accessory) => `${accessory.accessory.name} ${accessory.serialNumber}`)].join(" · "),
           )
           .join(", ")}
       </span>
     </span>
+  )
+}
+
+// What was given back on the invoice. Its own amounts never change.
+function CreditNotes({ invoice }: { invoice: Invoice }) {
+  const format = useFormat()
+
+  return (
+    <Card className="gap-3 p-5 text-sm shadow-card">
+      <h2 className="text-lg font-semibold">Credit notes</h2>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[32rem] border-y">
+          <tbody>
+            {invoice.creditNotes.map((note) => (
+              <tr key={note.id} className="border-b last:border-b-0 [&>td]:px-2 [&>td]:py-2">
+                <td>
+                  <DocumentLink permission="CREDIT_NOTES.VIEW" to={`/credit-notes/${note.id}`}>
+                    {note.creditNoteNumber}
+                  </DocumentLink>
+                </td>
+                <td>{creditNoteTypeLabels[note.type]}</td>
+                <td>{format.date(note.approvedAt ?? note.createdAt)}</td>
+                <td>
+                  <CreditNoteStatusLabel status={note.status} />
+                </td>
+                <td className={cn("text-right tabular-nums", note.status === "cancelled" && "text-muted-foreground line-through")}>{format.money(note.grandTotal)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-right">
+        Left to credit <span className="font-semibold tabular-nums">{format.money(invoice.leftToCredit)}</span>
+      </p>
+    </Card>
   )
 }
 

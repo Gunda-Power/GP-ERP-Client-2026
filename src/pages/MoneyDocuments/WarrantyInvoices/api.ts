@@ -136,8 +136,9 @@ export function useCreateWarrantyInvoice(requestKey: string) {
     mutationFn: (body: NewWarrantyInvoice) => createWarrantyInvoice(body, requestKey),
     onSuccess: (invoice) => {
       queryClient.setQueryData<WarrantyInvoiceSummary[]>(["warranty-invoices", "list"], (list) => list && mergeRows(list, [invoice], madeSinceWindow))
-      // The claim now shows the invoice and its two ticks.
+      // The claim now shows the invoice and its two ticks, and its quotation the invoice.
       void queryClient.invalidateQueries({ queryKey: ["troubleshoots", "detail"] })
+      void queryClient.invalidateQueries({ queryKey: ["warranty-quotations", "detail"] })
       toast.success(`Created warranty invoice ${invoiceNumberOf(invoice)}`)
     },
     onError: (error) => {
@@ -225,6 +226,7 @@ export function useFinalizeWarrantyInvoice() {
       // The claim is invoiced and has a delivery note.
       void queryClient.invalidateQueries({ queryKey: ["troubleshoots", "detail"] })
       void queryClient.invalidateQueries({ queryKey: ["delivery-notes", "detail"] })
+      void queryClient.invalidateQueries({ queryKey: ["warranty-quotations", "detail"] })
       toast.success(`Finalized warranty invoice ${invoiceNumberOf(invoice)}`)
     },
     onError: (error) => {
@@ -243,6 +245,7 @@ export function useCancelWarrantyInvoice() {
       void queryClient.invalidateQueries({ queryKey: ["warranty-invoices", "detail"] })
       void queryClient.invalidateQueries({ queryKey: ["troubleshoots", "detail"] })
       void queryClient.invalidateQueries({ queryKey: ["delivery-notes", "detail"] })
+      void queryClient.invalidateQueries({ queryKey: ["warranty-quotations", "detail"] })
       void queryClient.invalidateQueries({ queryKey: ["serial-items"] })
       toast.success(`Cancelled warranty invoice ${invoiceNumberOf(invoice)}`)
     },

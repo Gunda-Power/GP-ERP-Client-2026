@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label"
 import { WarehouseSelect } from "@/components/WarehouseSelect"
 import { cn } from "@/lib/utils"
 import { useWarehouseName } from "@/pages/Admin/api"
+import { plainAmount, sumQuantities } from "@/pages/MoneyDocuments/lineForm"
 import { useSerialItems, useStockCheck } from "@/pages/SerialItems/api"
 import type { UnitInput } from "@/pages/SerialItems/types"
 import { UnitsEditor } from "@/pages/SerialItems/scanning/UnitsEditor"
@@ -96,23 +97,25 @@ export function AdjustStockButton({ product }: { product: Product }) {
     setRemoveIds([])
   }
 
-  const amount = /^\d+$/.test(quantity) ? Number(quantity) : 0
+  const amount = /^\d+(\.\d{1,2})?$/.test(quantity) ? Number(quantity) : 0
 
   // Taking out may lower neither free stock in the warehouse (on hand − reserved on transfers) nor available stock
   // below zero (committed and reserved goods stay).
   const reservedHere = product.stockOnHand.find((level) => level.warehouseId === warehouseId)?.reserved ?? 0
 
-  const removable = Math.min(onHere - reservedHere, product.stockAvailable)
+  const removable = Math.min(sumQuantities([onHere, -reservedHere]), product.stockAvailable)
 
   const byNumber = mode !== "register" && !bySerial
 
   const tooMany = byNumber && mode === "remove" && warehouseId !== null && amount > removable
 
+  const notWhole = byNumber && !product.soldInFractions && !Number.isInteger(amount)
+
   const count = byNumber ? amount : mode === "remove" ? removeIds.length : units.length
 
-  const after = mode === "add" ? product.stockAvailable + count : mode === "remove" ? product.stockAvailable - count : product.stockAvailable
+  const after = mode === "add" ? sumQuantities([product.stockAvailable, count]) : mode === "remove" ? sumQuantities([product.stockAvailable, -count]) : product.stockAvailable
 
-  const ready = count > 0 && !tooMany && reason.trim() !== "" && warehouseId !== null
+  const ready = count > 0 && !tooMany && !notWhole && reason.trim() !== "" && warehouseId !== null
 
   const save = () => {
     if (warehouseId === null) return
@@ -174,7 +177,8 @@ export function AdjustStockButton({ product }: { product: Product }) {
           {byNumber && (
             <div className="space-y-2">
               <Label htmlFor="quantity">Quantity</Label>
-              <Input id="quantity" inputMode="numeric" value={quantity} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setQuantity(event.target.value.replace(/\D/g, ""))} />
+              <Input id="quantity" inputMode="decimal" value={quantity} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setQuantity(plainAmount(event.target.value))} />
+              {notWhole && <p className="text-sm text-destructive">{product.sku} is sold in whole units.</p>}
               {tooMany && (
                 <p className="text-sm text-destructive">
                   At most {removable} can be taken out of {warehouseName}: {onHere} on hand there, {product.stockAvailable}{" "}

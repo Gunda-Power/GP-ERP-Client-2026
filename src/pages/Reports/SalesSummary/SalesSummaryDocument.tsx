@@ -11,13 +11,14 @@ const mutedColor = "#666666"
 const barColor = "#3b6fd8"
 
 const monthColumns = [
-  { header: "Month", width: "17%" },
-  { header: "Net", width: "16%", right: true },
-  { header: "VAT", width: "14%", right: true },
-  { header: "Total with VAT", width: "16%", right: true },
-  { header: "Invoices", width: "9%", right: true },
-  { header: "Cancelled", width: "18%", right: true },
-  { header: "Change", width: "10%", right: true },
+  { header: "Month", width: "13%" },
+  { header: "Net", width: "14%", right: true },
+  { header: "VAT", width: "13%", right: true },
+  { header: "Total with VAT", width: "14%", right: true },
+  { header: "Invoices", width: "8%", right: true },
+  { header: "Cancelled", width: "15%", right: true },
+  { header: "Credit notes", width: "15%", right: true },
+  { header: "Change", width: "8%", right: true },
 ]
 
 const categoryColumns = [
@@ -102,6 +103,7 @@ export function SalesSummaryDocument({ summary, totals, details, format }: Sales
                 format.money(Number(one.totalWithVat)),
                 one.invoiceCount.toLocaleString(),
                 one.cancelledCount > 0 ? `${one.cancelledCount} · ${format.money(Number(one.cancelledNet))}` : "—",
+                one.creditNoteCount > 0 ? `${one.creditNoteCount} · ${format.money(Number(one.creditedNet))}` : "—",
                 percentText(one.changePercent),
               ]}
             />

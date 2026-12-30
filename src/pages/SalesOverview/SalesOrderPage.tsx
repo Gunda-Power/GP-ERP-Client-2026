@@ -21,6 +21,8 @@ import { BackButton } from "@/components/TopBarButton"
 import { Card } from "@/components/ui/card"
 import { useBranchName } from "@/pages/Admin/api"
 import { deliveryNoteStatusLabels } from "@/pages/DeliveryNotes/types"
+import { statusLabels as creditNoteStatusLabels } from "@/pages/MoneyDocuments/CreditNotes/types"
+import { fromCents, toCents } from "@/pages/MoneyDocuments/preview"
 import {
   isCancelled as isInvoiceCancelled,
   paymentDetailsLabels,
@@ -149,6 +151,25 @@ export function SalesOrderPage() {
                 <Field label="Total">{format.money(invoice.grandTotal)}</Field>
                 <Field label="Payment method">{invoice.paymentMethod && paymentMethodLabels[invoice.paymentMethod]}</Field>
                 {paymentDetailsLabel && <Field label={paymentDetailsLabel}>{invoice.paymentDetails}</Field>}
+                {invoice.creditNotes.length > 0 && (
+                  <Field label="Credit notes" wide>
+                    <ul className="space-y-1">
+                      {invoice.creditNotes.map((note) => (
+                        <li key={note.id} className="flex flex-wrap items-baseline gap-x-2">
+                          <DocumentLink permission="CREDIT_NOTES.VIEW" to={`/credit-notes/${note.id}`}>
+                            {note.creditNoteNumber}
+                          </DocumentLink>
+                          <span className="tabular-nums">{format.money(note.grandTotal)}</span>
+                          <span className="text-sm text-muted-foreground">
+                            {creditNoteStatusLabels[note.status]}
+                            {note.approvedAt && ` ${format.date(note.approvedAt)}`}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </Field>
+                )}
+                {order.credited > 0 && <Field label="Total less credit notes">{format.money(fromCents(toCents(invoice.grandTotal) - toCents(order.credited)))}</Field>}
                 {invoice.isImported && <Field label="Source">Imported from the old system</Field>}
                 {earlierInvoices.length > 0 && (
                   <Field label="Earlier invoices" wide>

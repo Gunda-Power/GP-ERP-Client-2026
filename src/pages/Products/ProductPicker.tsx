@@ -8,6 +8,7 @@ import { PickerDialog } from "@/components/PickerDialog"
 import { Button } from "@/components/ui/button"
 import { useWarehouses } from "@/pages/Admin/api"
 import { useCategories } from "@/pages/Categories/api"
+import { sumQuantities } from "@/pages/MoneyDocuments/lineForm"
 import { useProducts } from "./api"
 import { warrantyLabel, type ProductRow } from "./types"
 
@@ -160,7 +161,7 @@ export function ProductThumbnail({ src, alt }: { src: string | null; alt: string
 function StockFigures({ product, warehouseName }: { product: ProductRow; warehouseName: (id: number) => string }) {
   const onHand = product.stockOnHand.map((level) => `${warehouseName(level.warehouseId)} ${level.onHand}`)
 
-  const reserved = product.stockOnHand.reduce((sum, level) => sum + level.reserved, 0)
+  const reserved = sumQuantities(product.stockOnHand.map((level) => level.reserved))
 
   const apart = [
     product.stockCommitted > 0 && `${product.stockCommitted} committed`,

@@ -43,12 +43,13 @@ import {
 } from "./types"
 
 // A saved line as a form line: its price is the saved unit price, and no special price.
-const toLine = (item: SavedLine) => ({
+const toLine = (item: SavedLine, soldInFractions: boolean) => ({
   productId: item.productId,
   sku: item.product.sku,
   description: item.description,
   price: item.unitPrice,
   quantity: String(item.quantity),
+  soldInFractions,
   specialPrice: "",
   discount: item.discountType === "none" ? "" : String(item.discountValue),
   discountType: item.discountType === "fixed" ? ("fixed" as const) : ("percentage" as const),
@@ -208,6 +209,7 @@ export function InvoiceForm({
   const { data: settings } = useSettings()
   const products = useProducts()
   const totalsCheck = useTotalsCheck<InvoiceValues>()
+  const productsById = useMemo(() => new Map(products.data?.map((product) => [product.id, product])), [products.data])
   const form = useForm<InvoiceValues>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -220,7 +222,7 @@ export function InvoiceForm({
       // A new invoice is due today (company timezone, YYYY-MM-DD) unless changed.
       dueDate: invoice?.dueDate ?? new Date().toLocaleDateString("en-CA", { timeZone: settings?.timezone }),
       notes: invoice?.notes ?? "",
-      lines: lines.map(toLine),
+      lines: lines.map((line) => toLine(line, productsById.get(line.productId)?.soldInFractions ?? true)),
     },
   })
   const lineValues = useWatch({ control: form.control, name: "lines" })
@@ -228,7 +230,6 @@ export function InvoiceForm({
     control: form.control,
     name: ["customerId", "salesManagerId", "paymentMethod"],
   })
-  const productsById = useMemo(() => new Map(products.data?.map((product) => [product.id, product])), [products.data])
 
   // The required details, in the order the sheet asks for them; the first one missing is highlighted.
   const steps = [

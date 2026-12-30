@@ -25,6 +25,24 @@ export type QuotationStatus =
 // The statuses a user can set.
 export type SettableStatus = Extract<QuotationStatus, "active" | "cancelled" | "creditConfirmed" | "paymentConfirmed">
 
+export const statusLabels: Record<QuotationStatus, string> = {
+  draft: "Draft",
+  pending: "Pending approval",
+  approved: "Approved",
+  rejected: "Rejected",
+  active: "Active",
+  accepted: "Accepted",
+  declined: "Declined",
+  expired: "Expired",
+  cancelled: "Cancelled",
+  cancelledAfterCredit: "Cancelled after credit",
+  cancelledAfterPayment: "Cancelled after payment",
+  creditConfirmed: "Credit confirmed",
+  paymentConfirmed: "Payment confirmed",
+  invoiceCreated: "Invoice created",
+  cancelledAfterFinalized: "Cancelled after invoiced",
+}
+
 export const isCancelled = (status: QuotationStatus) =>
   status === "cancelled" ||
   status === "cancelledAfterCredit" ||
@@ -121,7 +139,7 @@ export interface DocumentCustomer {
   street: string | null
   city: string | null
   district: string | null
-  country: string
+  country: string | null
   contactPerson: string | null
   contactPhones: string[]
   vatNumber: string | null

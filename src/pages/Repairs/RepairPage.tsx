@@ -3,6 +3,7 @@ import {
   CheckIcon,
   PencilIcon,
   ReceiptIcon,
+  ReceiptTextIcon,
   RotateCcwIcon,
   Trash2Icon,
 } from "lucide-react"
@@ -26,13 +27,15 @@ import { useBranchName } from "@/pages/Admin/api"
 import { ReasonButton } from "@/components/ReasonButton"
 import { InvoiceStatusLabel } from "@/pages/MoneyDocuments/Invoices/InvoiceStatus"
 import { invoiceNumberOf, isCancelled } from "@/pages/MoneyDocuments/Invoices/types"
+import { statusLabels as quotationStatusLabels } from "@/pages/MoneyDocuments/Quotations/types"
+import { openQuotationOf, quotationBlocker } from "@/pages/MoneyDocuments/RepairQuotations/types"
 import { ConfirmButton } from "@/components/ConfirmButton"
 import { fetchRepairReceivedNote, useCancelRepairReceivedNote, useReopenRepairReceivedNote } from "@/pages/RepairReceivedNotes/api"
 import { JobHistoryCard } from "@/pages/RepairReceivedNotes/JobHistoryCard"
 import { isCancellable, isReopenable as isJobReopenable, jobLifecycle, statusLabels as jobStatusLabels } from "@/pages/RepairReceivedNotes/types"
 import { SerialScanner, type ScanTarget } from "@/pages/SerialItems/scanning/SerialScanner"
 import { useCompleteRepair, useReleaseRepairSerial, useRepair, useReopenRepair, useScanRepairSerial } from "./api"
-import { canInvoice, isEditable, isReopenable, missingUnits, repairCustomerName, statusLabels, type Repair } from "./types"
+import { canInvoice, canQuote, isEditable, isReopenable, missingUnits, repairCustomerName, statusLabels, type Repair } from "./types"
 
 // Same colours as the status pill.
 function statusBand(status: Repair["status"]) {
@@ -79,6 +82,11 @@ export function RepairPage() {
   // refuses them too); its invoice is cancelled first.
   const liveInvoice = repair.invoices.find((invoice) => !isCancelled(invoice.status))
 
+  // Its invoice is made from it, and the job can't be cancelled meanwhile (the server refuses both).
+  const openQuotation = openQuotationOf(repair)
+
+  const invoiceBlocker = openQuotation ? quotationBlocker(openQuotation) : null
+
   const unscanned = missingUnits(repair)
 
   // What Complete still needs (the server refuses it without them too).
@@ -97,6 +105,7 @@ export function RepairPage() {
         {/* A completed repair's parts have left stock: cancelling its job also needs CANCEL_COMPLETED (plan D27). */}
         {isCancellable(note.status) &&
           !liveInvoice &&
+          !openQuotation &&
           can("REPAIR_RECEIVED_NOTES.CANCEL") &&
           (note.status !== "repairCompleted" || can("REPAIR_RECEIVED_NOTES.CANCEL_COMPLETED")) && (
           <ReasonButton
@@ -152,9 +161,17 @@ export function RepairPage() {
               onConfirm={(close) => complete.mutate(repair.id, { onSuccess: close })}
             />
           ))}
-        {canInvoice(status) && !liveInvoice && can("REPAIR_INVOICES.CREATE") && (
-          <TopBarButton tone="main" to={`/repair-invoices/create?repairId=${repair.id}`} icon={ReceiptIcon} label="Create invoice" />
+        {canQuote(status) && !liveInvoice && !openQuotation && can("REPAIR_QUOTATIONS.CREATE") && (
+          <TopBarButton to={`/repair-quotations/create?repairId=${repair.id}`} icon={ReceiptTextIcon} label="Create quotation" />
         )}
+        {canInvoice(status) &&
+          !liveInvoice &&
+          can("REPAIR_INVOICES.CREATE") &&
+          (invoiceBlocker ? (
+            <TopBarButton tone="main" icon={ReceiptIcon} label="Create invoice" disabled title={invoiceBlocker} />
+          ) : (
+            <TopBarButton tone="main" to={`/repair-invoices/create?repairId=${repair.id}`} icon={ReceiptIcon} label="Create invoice" />
+          ))}
         <PdfButtons
           fileName={`${number} ${customerName}.pdf`}
           // The full note (the customer's address and phones) only for users who may see it; the others print without.
@@ -320,6 +337,20 @@ export function RepairPage() {
         <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
           <Info label="Repair status">{statusLabels[status]}</Info>
           <Info label="Job status">{jobStatusLabels[note.status]}</Info>
+          <Info label="Quotations">
+            {repair.quotations.length > 0 &&
+              repair.quotations.map((quotation) => (
+                <span key={quotation.id} className="block">
+                  <DocumentLink permission="REPAIR_QUOTATIONS.VIEW" to={`/repair-quotations/${quotation.id}`}>
+                    {quotation.quotationNumber}
+                  </DocumentLink>
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {quotationStatusLabels[quotation.status]} · {format.money(quotation.grandTotal)}
+                  </span>
+                </span>
+              ))}
+          </Info>
           <Info label="Invoices">
             {repair.invoices.length > 0 &&
               repair.invoices.map((invoice) => (

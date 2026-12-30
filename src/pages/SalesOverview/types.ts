@@ -1,3 +1,4 @@
+import type { CreditNoteStatus, CreditNoteType } from "@/pages/MoneyDocuments/CreditNotes/types"
 import type { LifecycleStepState } from "@/components/LifecycleBar"
 import type { DeliveryNoteStatus } from "@/pages/DeliveryNotes/types"
 import { isCancelled as isInvoiceCancelled, type InvoiceStatus, type InvoiceType, type PaymentMethod } from "@/pages/MoneyDocuments/Invoices/types"
@@ -143,6 +144,8 @@ export interface SalesOrderSummary {
   deliveryNote: { id: number; deliveryNoteNumber: string; status: DeliveryNoteStatus; issuedAt: string | null } | null
   // The live invoice's total, else the quotation's.
   amount: { value: number; source: "invoice" | "quotation" }
+  // The live invoice's approved credit notes: its sale is amount.value less this.
+  credited: number
   stage: SalesStage
   steps: SalesStep[]
 }
@@ -162,6 +165,8 @@ export interface SalesOrderInvoice extends NonNullable<SalesOrderSummary["invoic
   finalizer: Person | null
   cancelledAt: string | null
   canceller: Person | null
+  // Oldest first.
+  creditNotes: { id: number; creditNoteNumber: string; type: CreditNoteType; status: CreditNoteStatus; grandTotal: number; approvedAt: string | null }[]
 }
 
 export interface SalesOrderLine {

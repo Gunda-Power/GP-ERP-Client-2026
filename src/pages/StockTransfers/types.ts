@@ -1,4 +1,5 @@
 import type { Approval } from "@/pages/InternalRequisitions/types"
+import { sumQuantities } from "@/pages/MoneyDocuments/lineForm"
 import type { TrackingType } from "@/pages/Products/types"
 
 // Mirrors StockTransferStatus in GP-ERP-Server/prisma/schema.prisma (docs/plans/warehouses.md §5.4): pending until
@@ -106,6 +107,6 @@ export interface BatchInput {
 }
 
 // What is left to do on a line.
-export const toSend = (item: StockTransferItem) => item.quantity - item.sentQuantity
+export const toSend = (item: StockTransferItem) => sumQuantities([item.quantity, -item.sentQuantity])
 
-export const inTransit = (item: StockTransferItem) => item.sentQuantity - item.receivedQuantity
+export const inTransit = (item: StockTransferItem) => sumQuantities([item.sentQuantity, -item.receivedQuantity])

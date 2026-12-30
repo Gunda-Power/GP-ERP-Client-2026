@@ -82,7 +82,7 @@ export interface DeliveryNote extends Omit<DeliveryNoteSummary, "invoice"> {
       street: string | null
       city: string | null
       district: string | null
-      country: string
+      country: string | null
     }
     items: {
       lineNo: number

@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { CheckIcon, ListChecksIcon, SaveIcon } from "lucide-react"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useFieldArray, useForm, useWatch } from "react-hook-form"
 import { useNavigate, useParams } from "react-router-dom"
 import { z } from "zod"
@@ -21,8 +21,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { newRequestKey } from "@/lib/http"
-import { fillable } from "@/pages/MoneyDocuments/lineForm"
+import { checkQuantity, fillable, plainAmount, sumQuantities } from "@/pages/MoneyDocuments/lineForm"
 import { deliverTo } from "@/pages/MoneyDocuments/PurchaseOrders/types"
+import { useProducts } from "@/pages/Products/api"
 import { ProductThumbnail } from "@/pages/Products/ProductPicker"
 import { supplierTelephone } from "@/pages/InternalRequisitions/types"
 import { useAddDelivery, useEditDelivery, useGoodsReceivedNote } from "./api"
@@ -37,6 +38,8 @@ import {
 
 // What saving does to stock, said under the form.
 function deliveryHint(status: GoodsReceivedNoteStatus, delivery: GoodsReceivedNoteDelivery | undefined) {
+  if (status === "pending" || status === "approved") return "Nothing is in stock yet. With other quantities or another warehouse, the GRN has to be submitted for approval again."
+  if (status === "rejected") return "Once it's saved, the GRN can be submitted for approval again."
   if (status === "draft") return "Nothing goes into stock until the GRN is marked partially completed or completed."
   if (delivery?.stockedAt) return "The difference moves in stock when it's saved. Goods already sold, committed or moved can't be taken back."
   return "The products go into stock when it's saved. Serial numbers can be added on the GRN now or later."
@@ -67,7 +70,8 @@ const schema = z.object({
         .object({
           productId: z.string(),
           // Typed as text and converted on submit.
-          quantity: z.string().regex(/^\d{1,7}$/, "Whole number, 0 or more"),
+          quantity: z.string().regex(/^\d{1,7}(\.\d{1,2})?$/, "0 or more, at most 2 decimals"),
+          soldInFractions: z.boolean(),
           remarks: z.string().trim().max(500),
           excessReason: z.string().trim().max(500),
           // The order line's quantity and what the other deliveries brought; the server checks the same.
@@ -75,7 +79,8 @@ const schema = z.object({
           receivedElsewhere: z.number(),
         })
         .superRefine((line, ctx) => {
-          if (line.receivedElsewhere + Number(line.quantity) > line.ordered && !line.excessReason) {
+          checkQuantity(line, ctx)
+          if (sumQuantities([line.receivedElsewhere, Number(line.quantity)]) > line.ordered && !line.excessReason) {
             ctx.addIssue({ code: "custom", path: ["excessReason"], message: "More than ordered: say why" })
           }
         }),
@@ -145,6 +150,8 @@ export function GoodsReceivedNoteDeliveryPage() {
 // come. Any quantity may arrive; more than ordered needs a reason on the line. "Prepared by" isn't asked: it's who saves it.
 function DeliveryForm({ note, delivery, pending, hint, onSubmit }: DeliveryFormProps) {
   const { data: settings } = useSettings()
+  const { data: products } = useProducts()
+  const productsById = useMemo(() => new Map(products?.map((product) => [product.id, product])), [products])
   const addressCountry = useAddressCountry()
 
   const form = useForm<DeliveryValues>({
@@ -160,10 +167,11 @@ function DeliveryForm({ note, delivery, pending, hint, onSubmit }: DeliveryFormP
       lines: note.items.map((item) => ({
         productId: item.productId,
         quantity: String(quantityIn(delivery, item.productId)),
+        soldInFractions: productsById.get(item.productId)?.soldInFractions ?? true,
         remarks: delivery?.items.find((row) => row.productId === item.productId)?.remarks ?? "",
         excessReason: item.excessReason ?? "",
         ordered: item.orderedQuantity,
-        receivedElsewhere: item.receivedQuantity - quantityIn(delivery, item.productId),
+        receivedElsewhere: sumQuantities([item.receivedQuantity, -quantityIn(delivery, item.productId)]),
       })),
     },
   })
@@ -190,12 +198,12 @@ function DeliveryForm({ note, delivery, pending, hint, onSubmit }: DeliveryFormP
 
   const isOver = (index: number) => {
     const line = lineValues[index]
-    return line !== undefined && line.receivedElsewhere + (Number(line.quantity) || 0) > line.ordered
+    return line !== undefined && sumQuantities([line.receivedElsewhere, Number(line.quantity) || 0]) > line.ordered
   }
 
   const receiveEverything = () =>
     lineValues.forEach((line, index) =>
-      form.setValue(`lines.${index}.quantity`, String(Math.max(0, line.ordered - line.receivedElsewhere)), { shouldDirty: true, shouldValidate: true }),
+      form.setValue(`lines.${index}.quantity`, String(Math.max(0, sumQuantities([line.ordered, -line.receivedElsewhere]))), { shouldDirty: true, shouldValidate: true }),
     )
 
   // A refusal is already shown by the mutation's toast.
@@ -385,7 +393,7 @@ function DeliveryForm({ note, delivery, pending, hint, onSubmit }: DeliveryFormP
                               </span>
                             </TableCell>
                             <TableCell className="pt-5 text-right tabular-nums">{item.orderedQuantity}</TableCell>
-                            <TableCell className="pt-5 text-right tabular-nums text-muted-foreground">{item.receivedQuantity - quantityIn(delivery, item.productId)}</TableCell>
+                            <TableCell className="pt-5 text-right tabular-nums text-muted-foreground">{sumQuantities([item.receivedQuantity, -quantityIn(delivery, item.productId)])}</TableCell>
                             <TableCell>
                               <FormField
                                 control={form.control}
@@ -395,11 +403,11 @@ function DeliveryForm({ note, delivery, pending, hint, onSubmit }: DeliveryFormP
                                     <FormControl>
                                       <Input
                                         className={cn(fillable, "w-full text-right")}
-                                        inputMode="numeric"
+                                        inputMode="decimal"
                                         aria-label="Received in this delivery"
                                         {...input}
                                         onFocus={(event) => event.currentTarget.select()}
-                                        onChange={(event) => input.onChange(event.target.value.replace(/\D/g, ""))}
+                                        onChange={(event) => input.onChange(plainAmount(event.target.value))}
                                       />
                                     </FormControl>
                                     <FormMessage />

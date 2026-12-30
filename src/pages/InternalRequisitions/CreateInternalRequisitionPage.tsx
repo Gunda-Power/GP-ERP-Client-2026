@@ -20,7 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils"
 import { newRequestKey } from "@/lib/http"
 import { useWarehouses } from "@/pages/Admin/api"
-import { fillable } from "@/pages/MoneyDocuments/lineForm"
+import { checkQuantity, fillable, plainAmount, quantityText } from "@/pages/MoneyDocuments/lineForm"
 import { useProducts } from "@/pages/Products/api"
 import { ProductPickerDialog, ProductThumbnail } from "@/pages/Products/ProductPicker"
 import type { ProductRow } from "@/pages/Products/types"
@@ -43,12 +43,15 @@ const schema = z.object({
   eta: z.string(),
   lines: z
     .array(
-      z.object({
-        productId: z.string(),
-        sku: z.string(),
-        title: z.string(),
-        quantity: z.string().regex(/^[1-9]\d{0,5}$/, "Whole number, 1 or more"),
-      }),
+      z
+        .object({
+          productId: z.string(),
+          sku: z.string(),
+          title: z.string(),
+          quantity: quantityText,
+          soldInFractions: z.boolean(),
+        })
+        .superRefine(checkQuantity),
     )
     .min(1, "Add at least one product")
     .max(200, "Up to 200 products"),
@@ -97,6 +100,7 @@ export function InternalRequisitionForm({ title, submitLabel, pending, requisiti
   const suppliers = useSuppliers()
   const products = useProducts()
   const warehouses = useWarehouses()
+  const productsById = useMemo(() => new Map(products.data?.map((product) => [product.id, product])), [products.data])
   const [pickerOpen, setPickerOpen] = useState(false)
 
   const form = useForm<InternalRequisitionValues>({
@@ -111,6 +115,7 @@ export function InternalRequisitionForm({ title, submitLabel, pending, requisiti
           sku: item.product.sku,
           title: item.product.title,
           quantity: String(item.quantity),
+          soldInFractions: productsById.get(item.productId)?.soldInFractions ?? true,
         })) ?? [],
     },
   })
@@ -118,7 +123,6 @@ export function InternalRequisitionForm({ title, submitLabel, pending, requisiti
   const lines = useFieldArray({ control: form.control, name: "lines" })
   const lineValues = useWatch({ control: form.control, name: "lines" })
   const supplierId = useWatch({ control: form.control, name: "supplierId" })
-  const productsById = useMemo(() => new Map(products.data?.map((product) => [product.id, product])), [products.data])
 
   const supplier = suppliers.data?.find((item) => item.id === supplierId)
 
@@ -153,7 +157,7 @@ export function InternalRequisitionForm({ title, submitLabel, pending, requisiti
   // A product appears once; change its quantity instead of adding it again.
   const addProduct = (product: ProductRow) => {
     if (lineValues.some((line) => line.productId === product.id)) return
-    lines.append({ productId: product.id, sku: product.sku, title: product.title, quantity: "1" })
+    lines.append({ productId: product.id, sku: product.sku, title: product.title, quantity: "1", soldInFractions: product.soldInFractions })
   }
 
   // A refusal is already shown by the mutation's toast.
@@ -354,7 +358,7 @@ export function InternalRequisitionForm({ title, submitLabel, pending, requisiti
                                   render={({ field }) => (
                                     <FormItem className="w-24">
                                       <FormControl>
-                                        <Input className={cn(fillable, "w-full text-right")} inputMode="numeric" aria-label="Order qty" {...field} onFocus={(event) => event.currentTarget.select()} onChange={(event) => field.onChange(event.target.value.replace(/\D/g, ""))} />
+                                        <Input className={cn(fillable, "w-full text-right")} inputMode="decimal" aria-label="Order qty" {...field} onFocus={(event) => event.currentTarget.select()} onChange={(event) => field.onChange(plainAmount(event.target.value))} />
                                       </FormControl>
                                       <FormMessage />
                                     </FormItem>

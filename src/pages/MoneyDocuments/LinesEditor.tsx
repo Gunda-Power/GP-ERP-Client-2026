@@ -122,12 +122,12 @@ export function LinesEditor({ preview, productsById, savedImage, quotedPrice, sh
                               <FormControl>
                                 <Input
                                   className={cn(fillable, "w-full text-right")}
-                                  inputMode="numeric"
+                                  inputMode="decimal"
                                   aria-label="Quantity"
                                   // Selected on focus, so typing replaces the 1 a new line starts with.
                                   onFocus={(event) => event.currentTarget.select()}
                                   {...field}
-                                  onChange={(event) => field.onChange(event.target.value.replace(/\D/g, ""))}
+                                  onChange={(event) => field.onChange(plainAmount(event.target.value))}
                                 />
                               </FormControl>
                               {available !== undefined && (

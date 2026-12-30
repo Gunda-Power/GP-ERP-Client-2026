@@ -3,9 +3,10 @@ import { PageLoader } from "@/components/PageLoader"
 import { QueryError } from "@/components/StatusView"
 import { TopBarActions } from "@/components/TopBarActions"
 import { BackButton } from "@/components/TopBarButton"
-import { invoiceNumberOf } from "@/pages/MoneyDocuments/Invoices/types"
+import { invoiceNumberOf, paymentMethods } from "@/pages/MoneyDocuments/Invoices/types"
 import { useRepairInvoice, useUpdateRepairInvoice } from "./api"
 import { RepairInvoiceForm } from "./CreateRepairInvoicePage"
+import { agreedAmounts } from "./types"
 
 export function EditRepairInvoicePage() {
   const { id = "" } = useParams()
@@ -51,6 +52,17 @@ export function EditRepairInvoicePage() {
         typedCustomer: note.isNonGp ? { name: note.customerName, phone: note.customerPhone } : null,
         items: note.items,
       }}
+      agreed={
+        saved.quotation
+          ? {
+              quotationNumber: saved.quotation.quotationNumber,
+              customer: saved.customer,
+              amounts: agreedAmounts(saved),
+              paymentMethods,
+              isConfirmed: false,
+            }
+          : undefined
+      }
       initial={{
         customerId: saved.customerId,
         paymentMethod: saved.paymentMethod ?? "",

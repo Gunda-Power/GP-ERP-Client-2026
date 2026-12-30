@@ -6,7 +6,7 @@ import { listSince, madeSinceWindow } from "@/lib/listParams"
 import type { UnitInput } from "@/pages/SerialItems/types"
 import type { DeliveryFields, GoodsReceivedNote, GoodsReceivedNoteSource, GoodsReceivedNoteSummary, OrderReceipt } from "./types"
 
-// The list's window, without lines: the goods received notes made in the last 3 months and every older one still open (draft or partially completed), so
+// The list's window, without lines: the goods received notes made in the last 3 months and every older one still open (not completed or cancelled), so
 // the grid can search, sort and page them in the browser. Older ones are found with searchGoodsReceivedNotes.
 export function fetchGoodsReceivedNotes(): Promise<GoodsReceivedNoteSummary[]> {
   return fetchAll<GoodsReceivedNoteSummary>("/goods-received-notes", { since: listSince })
@@ -31,6 +31,21 @@ export async function addDelivery({ id, ...delivery }: DeliveryFields & { id: nu
 // Once in stock, the server moves the difference, or refuses when what comes out has been sold, committed or moved.
 export async function editDelivery({ id, deliveryNo, ...delivery }: DeliveryFields & { id: number; deliveryNo: number }): Promise<GoodsReceivedNote> {
   const { data } = await http.put<GoodsReceivedNote>(`/goods-received-notes/${id}/deliveries/${deliveryNo}`, delivery)
+  return data
+}
+
+export async function submitGoodsReceivedNote(id: number): Promise<GoodsReceivedNote> {
+  const { data } = await http.post<GoodsReceivedNote>(`/goods-received-notes/${id}/submit`)
+  return data
+}
+
+export async function approveGoodsReceivedNote(id: number): Promise<GoodsReceivedNote> {
+  const { data } = await http.post<GoodsReceivedNote>(`/goods-received-notes/${id}/approve`)
+  return data
+}
+
+export async function rejectGoodsReceivedNote({ id, reason }: { id: number; reason: string }): Promise<GoodsReceivedNote> {
+  const { data } = await http.post<GoodsReceivedNote>(`/goods-received-notes/${id}/reject`, { reason })
   return data
 }
 
@@ -183,6 +198,57 @@ export function useEditDelivery() {
     },
     onError: (error) => {
       toast.error(`Could not save the delivery: ${error.message}`)
+    },
+  })
+}
+
+export function useSubmitGoodsReceivedNote() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: submitGoodsReceivedNote,
+    onSuccess: (note) => {
+      queryClient.setQueryData<GoodsReceivedNoteSummary[]>(["goods-received-notes", "list"], (list) => list && mergeRows(list, [note], madeSinceWindow))
+      void queryClient.invalidateQueries({ queryKey: ["goods-received-notes", "detail"] })
+      void queryClient.invalidateQueries({ queryKey: ["goods-received-notes", "order"] })
+      toast.success(`Submitted ${note.grnNumber} for approval`)
+    },
+    onError: (error) => {
+      toast.error(`Could not submit the GRN: ${error.message}`)
+    },
+  })
+}
+
+export function useApproveGoodsReceivedNote() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: approveGoodsReceivedNote,
+    onSuccess: (note) => {
+      queryClient.setQueryData<GoodsReceivedNoteSummary[]>(["goods-received-notes", "list"], (list) => list && mergeRows(list, [note], madeSinceWindow))
+      void queryClient.invalidateQueries({ queryKey: ["goods-received-notes", "detail"] })
+      void queryClient.invalidateQueries({ queryKey: ["goods-received-notes", "order"] })
+      toast.success(`Approved ${note.grnNumber}`)
+    },
+    onError: (error) => {
+      toast.error(`Could not approve the GRN: ${error.message}`)
+    },
+  })
+}
+
+export function useRejectGoodsReceivedNote() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: rejectGoodsReceivedNote,
+    onSuccess: (note) => {
+      queryClient.setQueryData<GoodsReceivedNoteSummary[]>(["goods-received-notes", "list"], (list) => list && mergeRows(list, [note], madeSinceWindow))
+      void queryClient.invalidateQueries({ queryKey: ["goods-received-notes", "detail"] })
+      void queryClient.invalidateQueries({ queryKey: ["goods-received-notes", "order"] })
+      toast.success(`Rejected ${note.grnNumber}`)
+    },
+    onError: (error) => {
+      toast.error(`Could not reject the GRN: ${error.message}`)
     },
   })
 }

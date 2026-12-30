@@ -1,14 +1,16 @@
 import { company } from "@/app/company"
+import { fromCents, toCents } from "@/pages/MoneyDocuments/preview"
 import type { InvoiceCustomer, InvoiceItem, InvoiceStatus, PaymentMethod } from "@/pages/MoneyDocuments/Invoices/types"
+import type { QuotationStatus } from "@/pages/MoneyDocuments/Quotations/types"
 import type { RepairReceivedNoteStatus } from "@/pages/RepairReceivedNotes/types"
 import type { RepairStatus } from "@/pages/Repairs/types"
 
 // A repair invoice (docs/plans/after-sales.md, D22) is an invoice for a completed repair: one line per spare part (no
-// discounts) and the service charge, VAT on both. It has no quotation, sales order or delivery note, and moves no stock
-// (the repair already took its parts out). A draft is the customer's price (its PDF); its payment or credit is confirmed
-// (undone back to draft), then finalizing it issues the job; cancelling a finalized one brings the repair back to
-// completed. Labels and
-// helpers for its status and payment are the invoice's (pages/Invoices/types.ts).
+// discounts) and the service charge, VAT on both. It has no sales order or delivery note, and moves no stock (the repair
+// already took its parts out). A draft's payment or credit is confirmed (undone back to draft; a free one, 0.00, has nothing
+// to confirm), then finalizing it issues the job; cancelling a finalized one brings the repair back to completed. It can be made from the repair's quotation
+// (../RepairQuotations): it then has the quotation's customer and amounts, which can't be changed, and starts confirmed
+// as the quotation was. Labels and helpers for its status and payment are the invoice's (pages/Invoices/types.ts).
 interface Person {
   id: string
   name: string
@@ -42,6 +44,9 @@ export interface RepairInvoiceSummary {
   customer: { id: string; code: string; name: string }
   repairId: number
   repair: RepairInvoiceRepair
+  // The quotation it was made from, if any.
+  quotationId: number | null
+  quotation: { id: number; quotationNumber: string; status: QuotationStatus } | null
   paymentMethod: PaymentMethod | null
   paymentDetails: string | null
   // "2026-12-08"
@@ -102,7 +107,8 @@ export interface RepairInvoice extends Omit<RepairInvoiceSummary, "customer" | "
 // What can change on a draft.
 export interface RepairInvoiceFields {
   customerId: string
-  paymentMethod: PaymentMethod
+  // Null only on a free one (0.00).
+  paymentMethod: PaymentMethod | null
   paymentDetails: string | null
   dueDate: string
   notes: string | null
@@ -113,12 +119,51 @@ export interface RepairInvoiceFields {
   prices?: { productId: string; unitPrice: number }[]
 }
 
-export interface NewRepairInvoice extends RepairInvoiceFields {
+export interface NewRepairInvoice extends Partial<RepairInvoiceFields> {
   // A completed repair without a live invoice.
   repairId: number
+  // The repair's open quotation: the customer, the prices and the service charge are then its, so they aren't sent.
+  quotationId?: number
 }
 
 export type RepairInvoiceUpdate = Partial<RepairInvoiceFields> & { id: number }
+
+interface AgreedLine {
+  subtotal: number
+  tax: number
+  total: number
+}
+
+// What a quotation agreed, as an invoice made from it shows it: the saved figures, never worked out again. `parts` are in
+// the order of the lines.
+export interface AgreedAmounts {
+  vatRate: number
+  parts: AgreedLine[]
+  service: AgreedLine
+  totals: AgreedLine
+}
+
+// From the quotation, or from the invoice once it is saved (the server copies them to the cent).
+export function agreedAmounts(
+  document: Pick<RepairInvoiceSummary, "serviceCharge" | "serviceTaxRate" | "subtotal" | "discountTotal" | "taxTotal" | "grandTotal"> & {
+    items: Pick<InvoiceItem, "subtotal" | "discountAmount" | "taxAmount" | "lineTotal" | "taxRate">[]
+  },
+): AgreedAmounts {
+  const charge = document.serviceCharge ?? 0
+  // The charge's VAT isn't kept on its own: it is what the lines' VAT leaves of the total.
+  const chargeTax = document.items.reduce((left, item) => left - toCents(item.taxAmount), toCents(document.taxTotal))
+
+  return {
+    vatRate: document.serviceTaxRate ?? document.items[0]?.taxRate ?? 0,
+    parts: document.items.map((item) => ({
+      subtotal: fromCents(toCents(item.subtotal) - toCents(item.discountAmount)),
+      tax: item.taxAmount,
+      total: item.lineTotal,
+    })),
+    service: { subtotal: charge, tax: fromCents(chargeTax), total: fromCents(toCents(charge) + chargeTax) },
+    totals: { subtotal: fromCents(toCents(document.subtotal) - toCents(document.discountTotal)), tax: document.taxTotal, total: document.grandTotal },
+  }
+}
 
 // The company's details (app/company.ts) as the printed repair invoice (RepairInvoiceDocument.tsx) and its page lay them out.
 export const supplier = {

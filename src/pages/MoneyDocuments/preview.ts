@@ -41,12 +41,13 @@ export type Preview = DocumentAmounts<LineInput & { values: LineValues }>
 export function previewAmounts<Line extends LineValues>(lines: Line[], rateOf: (line: Line) => bigint): Preview | null {
   const inputs: (LineInput & { values: Line })[] = []
   for (const line of lines) {
+    const quantity = parseHundredths(line.quantity)
     const unitPrice = line.specialPrice === "" ? toCents(line.price) : parseHundredths(line.specialPrice)
     const discountValue = line.discount === "" ? 0n : parseHundredths(line.discount)
-    if (!/^[1-9]\d*$/.test(line.quantity) || unitPrice === null || discountValue === null) return null
+    if (quantity === null || quantity === 0n || unitPrice === null || discountValue === null) return null
     inputs.push({
       values: line,
-      quantity: BigInt(line.quantity),
+      quantity,
       unitPrice,
       discountType: discountValue === 0n ? "none" : line.discountType,
       discountValue,

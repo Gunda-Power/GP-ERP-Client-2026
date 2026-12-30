@@ -25,6 +25,7 @@ import { useListParams } from "@/lib/listParams"
 import { cn } from "@/lib/utils"
 import { useWarehouses } from "@/pages/Admin/api"
 import { useCategories } from "@/pages/Categories/api"
+import { sumQuantities } from "@/pages/MoneyDocuments/lineForm"
 import { AdjustStockButton, PendingStockAdjustments } from "./AdjustStockButton"
 import { useDeleteProduct, useProduct, useStockMovements, useUpdateProduct } from "./api"
 import { ProductUnits } from "./ProductUnits"
@@ -79,7 +80,7 @@ export function ProductPage() {
   const category = categories.data?.find((item) => item.id === product.categoryId)
 
   // The server refuses deleting a product that still holds stock; the dialog says so before anyone tries.
-  const onHand = product.stockOnHand.reduce((sum, level) => sum + level.onHand, 0)
+  const onHand = sumQuantities(product.stockOnHand.map((level) => level.onHand))
 
   const holdsStock = onHand > 0 || product.stockInTransit > 0
 
@@ -185,6 +186,7 @@ export function ProductPage() {
           <Section title="Warranty and tracking">
             <Row label="Warranty">{formatWarranty(product.warrantyMonths)}</Row>
             <Row label="Tracking">{trackingLabels[product.trackingType]}</Row>
+            <Row label="Sold in fractions">{product.soldInFractions ? "Yes, e.g. 1.5" : "No, whole units only"}</Row>
           </Section>
           <Section title="Website and documents">
             <Row label="Slug" copy={product.slug}>
@@ -384,7 +386,7 @@ function StockMovements({ product }: { product: Product }) {
   )
 }
 
-// The document that moved the stock: a link to its invoice or GRN, else its number (a stock adjustment's).
+// The document that moved the stock: a link to its invoice, GRN or credit note, else its number (a stock adjustment's).
 function MovementSource({ movement }: { movement: StockMovement }) {
   if (movement.invoiceId !== null) {
     return (
@@ -398,6 +400,14 @@ function MovementSource({ movement }: { movement: StockMovement }) {
     return (
       <DocumentLink permission="GOODS_RECEIVED_NOTES.VIEW" to={`/goods-received-notes/${movement.goodsReceivedNoteId}`}>
         {movement.reference ?? "GRN"}
+      </DocumentLink>
+    )
+  }
+
+  if (movement.creditNoteId !== null) {
+    return (
+      <DocumentLink permission="CREDIT_NOTES.VIEW" to={`/credit-notes/${movement.creditNoteId}`}>
+        {movement.reference ?? "Credit note"}
       </DocumentLink>
     )
   }

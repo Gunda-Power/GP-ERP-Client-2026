@@ -26,12 +26,14 @@ import { ProductPickerDialog } from "@/pages/Products/ProductPicker"
 import { ReportTotals } from "@/pages/Reports/ReportTotals"
 import { AdvancedFiltersButton, glass, SharedAdvancedFilters } from "@/pages/Reports/ReportFilters"
 import { reportFileName, useAdvancedFilters, useSharedFilterDetails } from "@/pages/Reports/reportFilterParams"
+import { typeLabels as creditNoteTypeLabels } from "@/pages/MoneyDocuments/CreditNotes/types"
 import { downloadItemReportExcel, useItemReport } from "./api"
-import { invoiceTypeLabels, type InvoiceType, type ItemReportRow } from "./types"
+import { invoiceTypeLabels, type InvoiceType, type ItemReportCredit, type ItemReportRow } from "./types"
 
 // More rows than this (about 50 pages) make the browser struggle to build the PDF.
 const MAX_PDF_ROWS = 2_000
 const columnHelper = createColumnHelper<GridFeatures, ItemReportRow>()
+const creditColumnHelper = createColumnHelper<GridFeatures, ItemReportCredit>()
 
 const invoicePages = {
   sales: { to: "/invoices", permission: "INVOICES.VIEW" },
@@ -109,6 +111,38 @@ export function ItemReportPage() {
         columnHelper.accessor("lineTotal", {
           header: () => <div className="text-right">Line total</div>,
           cell: (info) => <div className="text-right whitespace-nowrap tabular-nums">{format.money(info.getValue())}</div>,
+        }),
+      ]),
+    [format],
+  )
+
+  const creditColumns = useMemo(
+    () =>
+      creditColumnHelper.columns([
+        creditColumnHelper.accessor("creditNoteNumber", {
+          header: "Credit note No.",
+          cell: (info) => (
+            <DocumentLink permission="CREDIT_NOTES.VIEW" to={`/credit-notes/${info.row.original.creditNoteId}`}>
+              {info.getValue()}
+            </DocumentLink>
+          ),
+        }),
+        creditColumnHelper.accessor("invoiceNumber", { header: "Invoice No." }),
+        creditColumnHelper.accessor((row) => creditNoteTypeLabels[row.type], { id: "type", header: "Type" }),
+        creditColumnHelper.accessor("date", {
+          header: "Date",
+          cell: (info) => <span className="whitespace-nowrap">{format.date(info.getValue())}</span>,
+        }),
+        creditColumnHelper.accessor("customerName", { header: "Customer" }),
+        creditColumnHelper.accessor("sku", { header: "SKU" }),
+        creditColumnHelper.accessor("productName", { header: "Product name" }),
+        creditColumnHelper.accessor("quantity", {
+          header: () => <div className="text-right">Qty</div>,
+          cell: (info) => <div className="text-right tabular-nums">{(-info.getValue() || 0).toLocaleString()}</div>,
+        }),
+        creditColumnHelper.accessor("lineTotal", {
+          header: () => <div className="text-right">Line total</div>,
+          cell: (info) => <div className="text-right whitespace-nowrap tabular-nums">{format.money(-info.getValue() || 0)}</div>,
         }),
       ]),
     [format],
@@ -276,6 +310,8 @@ export function ItemReportPage() {
               { label: "Discount", value: format.money(report.data.totals.discount), pill: "bg-chart-3" },
               { label: "VAT", value: format.money(report.data.totals.vat), pill: "bg-chart-5" },
               { label: "Total", value: format.money(report.data.totals.total), pill: "bg-status-confirmed" },
+              { label: `Credit notes (${report.data.creditNotes.totals.quantity.toLocaleString()} returned)`, value: format.money(-report.data.creditNotes.totals.total || 0), pill: "bg-destructive" },
+              { label: `Total less credit notes (qty ${report.data.net.quantity.toLocaleString()})`, value: format.money(report.data.net.total), pill: "bg-status-done" },
             ]}
           />
           <DataGrid
@@ -285,6 +321,18 @@ export function ItemReportPage() {
             defaultPageSize={100}
             getRowId={(row) => String(row.id)}
           />
+          {report.data.creditNotes.rows.length > 0 && (
+            <section className="space-y-2">
+              <h2 className="text-lg font-semibold">Credit note lines approved in the period</h2>
+              <DataGrid
+                columns={creditColumns}
+                query={{ data: report.data.creditNotes.rows, isPending: false, error: null }}
+                label="credit note lines"
+                defaultPageSize={100}
+                getRowId={(row) => String(row.id)}
+              />
+            </section>
+          )}
         </>
       )}
     </div>

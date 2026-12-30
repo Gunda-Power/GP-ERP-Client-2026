@@ -3,6 +3,7 @@ import { useEffect } from "react"
 import { useCan } from "@/app/auth"
 import { liveStock } from "@/app/liveStock"
 import { apiUrl } from "@/lib/http"
+import { liveCreditNotes } from "@/pages/MoneyDocuments/CreditNotes/live"
 import { liveInvoices } from "@/pages/MoneyDocuments/Invoices/live"
 import { liveDeliveryNotes } from "@/pages/DeliveryNotes/live"
 import { liveInternalRequisitions } from "@/pages/InternalRequisitions/live"
@@ -11,8 +12,10 @@ import { liveGoodsReceivedNotes } from "@/pages/GoodsReceivedNotes/live"
 import { liveStockTransfers } from "@/pages/StockTransfers/live"
 import { liveRepairReceivedNotes } from "@/pages/RepairReceivedNotes/live"
 import { liveRepairs } from "@/pages/Repairs/live"
+import { liveRepairQuotations } from "@/pages/MoneyDocuments/RepairQuotations/live"
 import { liveRepairInvoices } from "@/pages/MoneyDocuments/RepairInvoices/live"
 import { liveTroubleshoots } from "@/pages/Troubleshoots/live"
+import { liveWarrantyQuotations } from "@/pages/MoneyDocuments/WarrantyQuotations/live"
 import { liveWarrantyInvoices } from "@/pages/MoneyDocuments/WarrantyInvoices/live"
 import { liveCustomers } from "@/pages/Customers/live"
 import { liveProducts } from "@/pages/Products/live"
@@ -45,14 +48,17 @@ export function useLiveEvents() {
   const invoices = can("INVOICES.VIEW")
   const quotations = can("QUOTATIONS.VIEW")
   const deliveryNotes = can("DELIVERY_NOTES.VIEW")
+  const creditNotes = can("CREDIT_NOTES.VIEW")
   const internalRequisitions = can("INTERNAL_REQUISITIONS.VIEW")
   const purchaseOrders = can("PURCHASE_ORDERS.VIEW")
   const goodsReceivedNotes = can("GOODS_RECEIVED_NOTES.VIEW")
   const stockTransfers = can("STOCK_TRANSFERS.VIEW")
   const repairReceivedNotes = can("REPAIR_RECEIVED_NOTES.VIEW")
   const repairs = can("REPAIRS.VIEW")
+  const repairQuotations = can("REPAIR_QUOTATIONS.VIEW")
   const repairInvoices = can("REPAIR_INVOICES.VIEW")
   const troubleshoots = can("TROUBLESHOOTS.VIEW")
+  const warrantyQuotations = can("WARRANTY_QUOTATIONS.VIEW")
   const warrantyInvoices = can("WARRANTY_INVOICES.VIEW")
   const customers = can("CUSTOMERS.VIEW")
   const suppliers = can("SUPPLIERS.VIEW")
@@ -66,14 +72,17 @@ export function useLiveEvents() {
       ...(invoices ? [liveInvoices(queryClient)] : []),
       ...(quotations ? [liveQuotations(queryClient)] : []),
       ...(deliveryNotes ? [liveDeliveryNotes(queryClient)] : []),
+      ...(creditNotes ? [liveCreditNotes(queryClient)] : []),
       ...(internalRequisitions ? [liveInternalRequisitions(queryClient)] : []),
       ...(purchaseOrders ? [livePurchaseOrders(queryClient)] : []),
       ...(goodsReceivedNotes ? [liveGoodsReceivedNotes(queryClient)] : []),
       ...(stockTransfers ? [liveStockTransfers(queryClient)] : []),
       ...(repairReceivedNotes ? [liveRepairReceivedNotes(queryClient)] : []),
       ...(repairs ? [liveRepairs(queryClient)] : []),
+      ...(repairQuotations ? [liveRepairQuotations(queryClient)] : []),
       ...(repairInvoices ? [liveRepairInvoices(queryClient)] : []),
       ...(troubleshoots ? [liveTroubleshoots(queryClient)] : []),
+      ...(warrantyQuotations ? [liveWarrantyQuotations(queryClient)] : []),
       ...(warrantyInvoices ? [liveWarrantyInvoices(queryClient)] : []),
       // The overviews refresh on their documents' events, which the server sends only to users who may view those
       // documents; for the others they refresh when the window regains focus.
@@ -88,14 +97,17 @@ export function useLiveEvents() {
     invoices,
     quotations,
     deliveryNotes,
+    creditNotes,
     internalRequisitions,
     purchaseOrders,
     goodsReceivedNotes,
     stockTransfers,
     repairReceivedNotes,
     repairs,
+    repairQuotations,
     repairInvoices,
     troubleshoots,
+    warrantyQuotations,
     warrantyInvoices,
     customers,
     suppliers,

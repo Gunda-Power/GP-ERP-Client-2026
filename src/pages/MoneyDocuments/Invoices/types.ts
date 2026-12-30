@@ -3,6 +3,8 @@ import type { VatMethod } from "@/pages/MoneyDocuments/documentAmounts"
 import type { DiscountType, QuotationItemInput, QuotationStatus, SalesManager } from "@/pages/MoneyDocuments/Quotations/types"
 import type { DeliveryNoteStatus } from "@/pages/DeliveryNotes/types"
 import type { Approval } from "@/pages/InternalRequisitions/types"
+import type { CreditNoteStatus, CreditNoteType } from "@/pages/MoneyDocuments/CreditNotes/types"
+import { sumQuantities } from "@/pages/MoneyDocuments/lineForm"
 
 // Mirrors InvoiceStatus in GP-ERP-Server/prisma/schema.prisma. A draft can be edited; a sale becomes prepared once its
 // units are scanned and its item preparer added (back to draft when its goods change); finalizing gives it its invoice
@@ -84,6 +86,8 @@ export const paymentMethodLabels: Record<PaymentMethod, string> = {
   bankTransfer: "Bank Transfer",
 }
 
+export const paymentMethods = Object.keys(paymentMethodLabels) as PaymentMethod[]
+
 // paymentDetails is asked for, and saved, only with these methods.
 export const paymentDetailsLabels: Partial<Record<PaymentMethod, string>> = {
   cheque: "Cheque number - bank name",
@@ -134,6 +138,8 @@ export interface InvoiceSerialPick {
     warehouseId: number | null
     accessories: { serialNumber: string; accessory: { name: string } }[]
   }
+  // Came back on an approved credit note: it may be in stock or sold to someone else now.
+  isReturned?: boolean
 }
 
 // One scan on a draft: a known unit's serial, an accessory serial or a pallet number. With newSerialProductId, `code` is
@@ -168,7 +174,7 @@ export function serialProgress(invoice: Pick<Invoice, "items" | "serialPicks">):
   for (const item of invoice.items) {
     const listed = products.find((product) => product.productId === item.productId)
     if (listed) {
-      listed.quantity += item.quantity
+      listed.quantity = sumQuantities([listed.quantity, item.quantity])
       listed.required ||= item.trackingType === "serial"
       continue
     }
@@ -265,7 +271,7 @@ export interface InvoiceCustomer {
   street: string | null
   city: string | null
   district: string | null
-  country: string
+  country: string | null
   vatNumber: string | null
   tinNumber: string | null
 }
@@ -308,6 +314,10 @@ export interface Invoice extends Omit<InvoiceSummary, "customer" | "quotation"> 
   canceller: Person | null
   cancelRequester: Person | null
   itemPreparer: Person | null
+  // Oldest first. The approved ones are taken off its sales; the invoice itself never changes.
+  creditNotes: { id: number; creditNoteNumber: string; type: CreditNoteType; status: CreditNoteStatus; grandTotal: number; createdAt: string; approvedAt: string | null }[]
+  // Its grand total less its pending and approved credit notes.
+  leftToCredit: number
   // Decisions on requests to cancel it, oldest first.
   cancelApprovals: Approval[]
 }
@@ -395,7 +405,7 @@ export interface FoundInvoice {
   isImported: boolean
   branchId: number
   customer: { id: string; code: string; name: string; phones: string[] }
-  // A sale's; null on a warranty claim's invoice, which has warrantyClaim instead.
+  // A sale's; null on a warranty claim's invoice, which has warrantyClaim instead. An imported warranty invoice has neither.
   salesOrder: { id: number; orderNumber: string } | null
   warrantyClaim: { id: number; troubleshootNumber: string } | null
   quotation: { id: number; quotationNumber: string } | null

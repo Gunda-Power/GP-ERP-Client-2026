@@ -7,6 +7,7 @@ import {
   MailIcon,
   MessageCircleIcon,
   PencilIcon,
+  ReceiptTextIcon,
   ReceiptIcon,
   ShieldCheckIcon,
   Trash2Icon,
@@ -34,6 +35,8 @@ import { cn } from "@/lib/utils"
 import { useBranchName } from "@/pages/Admin/api"
 import { ReasonButton } from "@/components/ReasonButton"
 import { invoiceNumberOf, statusLabels as invoiceStatusLabels } from "@/pages/MoneyDocuments/Invoices/types"
+import { statusLabels as quotationStatusLabels } from "@/pages/MoneyDocuments/Quotations/types"
+import { openQuotationOf, quotationBlocker } from "@/pages/MoneyDocuments/RepairQuotations/types"
 import { ConfirmButton } from "@/components/ConfirmButton"
 import { useCancelTroubleshoot, useConfirmReplacement, useDeleteTroubleshoot, useSetFee, useTroubleshoot } from "./api"
 import {
@@ -136,6 +139,11 @@ export function TroubleshootPage() {
   // server refuses them here too).
   const liveInvoice = liveInvoiceOf(troubleshoot)
 
+  // Its invoice is made from it, and the fee and the cancel wait for it (the server refuses them).
+  const openQuotation = openQuotationOf(troubleshoot)
+
+  const invoiceBlocker = openQuotation ? quotationBlocker(openQuotation) : null
+
   // Sent once; again only by someone who may resend it (plan D28).
   const emailed = troubleshoot.emailSentAt !== null
 
@@ -167,7 +175,7 @@ export function TroubleshootPage() {
             }
           />
         )}
-        {allows("cancel", status) && !liveInvoice && can("TROUBLESHOOTS.CANCEL") && (
+        {allows("cancel", status) && !liveInvoice && !openQuotation && can("TROUBLESHOOTS.CANCEL") && (
           <ReasonButton
             icon={BanIcon}
             label="Cancel"
@@ -180,10 +188,18 @@ export function TroubleshootPage() {
         )}
         {allows("confirmReplacement", status) && can("TROUBLESHOOTS.CONFIRM_REPLACEMENT") && <ConfirmReplacementButton troubleshoot={troubleshoot} />}
         {canEmail && <TopBarButton to={`/troubleshoots/${troubleshoot.id}/email`} icon={MailIcon} label={emailed ? "Send email again" : "Send email"} />}
-        {allows("setFee", status) && !liveInvoice && can("TROUBLESHOOTS.SET_FEE") && <FeeButton troubleshoot={troubleshoot} />}
-        {allows("createInvoice", status) && !liveInvoice && can("WARRANTY_INVOICES.CREATE") && (
-          <TopBarButton tone="main" to={`/warranty-invoices/create?troubleshootId=${troubleshoot.id}`} icon={ShieldCheckIcon} label="Create warranty invoice" />
+        {allows("setFee", status) && !liveInvoice && !openQuotation && can("TROUBLESHOOTS.SET_FEE") && <FeeButton troubleshoot={troubleshoot} />}
+        {allows("createInvoice", status) && !liveInvoice && !openQuotation && can("WARRANTY_QUOTATIONS.CREATE") && (
+          <TopBarButton to={`/warranty-quotations/create?troubleshootId=${troubleshoot.id}`} icon={ReceiptTextIcon} label="Create quotation" />
         )}
+        {allows("createInvoice", status) &&
+          !liveInvoice &&
+          can("WARRANTY_INVOICES.CREATE") &&
+          (invoiceBlocker ? (
+            <TopBarButton tone="main" icon={ShieldCheckIcon} label="Create warranty invoice" disabled title={invoiceBlocker} />
+          ) : (
+            <TopBarButton tone="main" to={`/warranty-invoices/create?troubleshootId=${troubleshoot.id}`} icon={ShieldCheckIcon} label="Create warranty invoice" />
+          ))}
         {status !== "cancelled" && <WhatsAppButton troubleshoot={troubleshoot} />}
         <PdfButtons
           name="TS form"
@@ -401,6 +417,21 @@ export function TroubleshootPage() {
             <Info label="Warranty invoice total">{format.money(liveInvoice.grandTotal)}</Info>
           ) : (
             <Info label="Fee (without VAT)">{troubleshoot.fee === null ? "No fee" : format.money(troubleshoot.fee)}</Info>
+          )}
+          {troubleshoot.quotations.length > 0 && (
+            <Info label={troubleshoot.quotations.length === 1 ? "Quotation" : "Quotations"}>
+              {troubleshoot.quotations.map((quotation) => (
+                <span key={quotation.id} className="block">
+                  <DocumentLink permission="WARRANTY_QUOTATIONS.VIEW" to={`/warranty-quotations/${quotation.id}`}>
+                    {quotation.quotationNumber}
+                  </DocumentLink>
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {quotationStatusLabels[quotation.status]} · {format.money(quotation.grandTotal)}
+                  </span>
+                </span>
+              ))}
+            </Info>
           )}
           {troubleshoot.invoices.length > 0 && (
             <>

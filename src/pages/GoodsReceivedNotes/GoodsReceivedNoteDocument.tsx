@@ -2,7 +2,7 @@ import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/render
 import { company } from "@/app/company"
 import { formatDateTime, supplierAddress, supplierTelephone } from "@/pages/InternalRequisitions/types"
 import { deliverTo } from "@/pages/MoneyDocuments/PurchaseOrders/types"
-import { balanceLabel, type GoodsReceivedNote } from "./types"
+import { balanceLabel, isBeforeStock, type GoodsReceivedNote } from "./types"
 
 // The printed GRN, ported from the old system's (GP-System-Client/src/components/grn/grnPdfGenerator.js) the way the IR
 // and PO documents were, so it looks the same. Keep the layout, styles and wording as they are there. The old react-pdf
@@ -12,7 +12,8 @@ import { balanceLabel, type GoodsReceivedNote } from "./types"
 //   number has null: those rows are left out. (The old file printed them empty when the value was missing.)
 // - The old supplier had one address field and one telephone field: here they're joined from the address fields and
 //   the phone numbers, as on the printed IR and PO.
-// - A GRN now holds every delivery of its order (there is no approval): the date is the latest delivery's, the
+// - "Approved by" is the latest approval, printed only while it still stands (an edited GRN needs a new one).
+// - A GRN now holds every delivery of its order: the date is the latest delivery's, the
 //   supplier invoices are every delivery's, Delivered Qty is the total so far and Remarks joins the deliveries' line
 //   remarks. A line under the table lists the deliveries.
 // - Any quantity may arrive: Delivered Qty adds "Short −N" or "Excess +N" under the number (no new column, so the old
@@ -37,6 +38,10 @@ export function GoodsReceivedNoteDocument({
   countryName: string
 }) {
   const { supplier, internalRequisition } = grn
+
+  const stands = grn.status === "approved" || (!isBeforeStock(grn.status) && grn.status !== "cancelled")
+
+  const approval = stands ? grn.approvals.findLast((decision) => decision.decision === "approved") : undefined
 
   const lastDelivery = grn.deliveries.at(-1)
 
@@ -126,6 +131,11 @@ export function GoodsReceivedNoteDocument({
         <Text style={{ fontSize: 8, marginTop: 5 }}>
           Created by: {grn.creator?.name} on {formatDateTime(grn.createdAt)}
         </Text>
+        {approval && (
+          <Text style={{ fontSize: 8 }}>
+            Approved by: {approval.creator?.name} on {formatDateTime(approval.createdAt)}
+          </Text>
+        )}
         <Text style={{ fontSize: 8 }}>
           Deliveries:{" "}
           {grn.deliveries

@@ -1,6 +1,20 @@
 // B2B = a business, B2C = a person.
 export type CustomerType = "B2B" | "B2C"
 
+// The birthday of one of a customer's people, e.g. its director.
+export interface Birthday {
+  role: string
+  name: string
+  // "1980-02-29"
+  date: string
+}
+
+// A user the sales person list offers (Admin → Dropdowns).
+export interface SalesPerson {
+  id: string
+  name: string
+}
+
 export interface Customer {
   // "CUST000001"
   id: string
@@ -17,19 +31,23 @@ export interface Customer {
   city: string | null
   district: string | null
   province: string | null
-  country: string
+  // null: not known.
+  country: string | null
   contactPerson: string | null
   contactPhones: string[]
   // e.g. "109860522-7000", "109860522", "PV-00300617"
   vatNumber: string | null
   tinNumber: string | null
   pvNumber: string | null
+  // Sri Lanka Sustainable Energy Authority registration, e.g. "SLSEA/SBS/00309"
+  seaRegistrationNumber: string | null
+  salesPerson: SalesPerson | null
+  birthdays: Birthday[]
   // Gets special offers (large or frequent orders): shown as a warning to sales staff, e.g. on the quotation form.
   isCommissioned: boolean
   // Set by the system from invoices; never sent by the frontend.
-  // isActive: last invoice less than 6 months ago. isDormant: last invoice over 18 months ago.
+  // isActive: last invoice within a year.
   isActive: boolean
-  isDormant: boolean
   lastInvoiceDate: string | null
   totalInvoices: number
   notes: string | null
@@ -57,14 +75,13 @@ export const customerRowFields = [
   "district",
   "isCommissioned",
   "isActive",
-  "isDormant",
   "totalInvoices",
   "isDeleted",
 ] as const satisfies readonly (keyof Customer)[]
 
 export type CustomerRow = Pick<Customer, (typeof customerRowFields)[number]>
-// On create, phones and contactPhones default to [], isCommissioned to false, and the other optional fields to null.
-export type NewCustomer = Pick<Customer, "code" | "type" | "name" | "country"> &
+// On create, phones, contactPhones and birthdays default to [], isCommissioned to false, and the other optional fields to null.
+export type NewCustomer = Pick<Customer, "code" | "type" | "name"> &
   Partial<
     Pick<
       Customer,
@@ -76,13 +93,16 @@ export type NewCustomer = Pick<Customer, "code" | "type" | "name" | "country"> &
       | "city"
       | "district"
       | "province"
+      | "country"
       | "contactPerson"
       | "contactPhones"
       | "vatNumber"
       | "tinNumber"
       | "pvNumber"
+      | "seaRegistrationNumber"
+      | "birthdays"
       | "notes"
       | "isCommissioned"
     >
-  >
+  > & { salesPersonId?: string | null }
 export type CustomerUpdate = Partial<NewCustomer & { isDeleted: boolean }> & { id: string }

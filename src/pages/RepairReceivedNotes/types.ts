@@ -23,19 +23,26 @@ export const isConfirmable = (status: RepairReceivedNoteStatus) => status === "r
 
 export const canCreateRepair = (status: RepairReceivedNoteStatus) => status === "repairConfirmed"
 
-// An issued job's invoice is cancelled first; the server also refuses a job whose repair has a draft invoice.
+// An issued job's invoice is cancelled first; the server also refuses a job whose repair has a draft invoice or an open
+// quotation.
 export const isCancellable = (status: RepairReceivedNoteStatus) => status !== "cancelled" && status !== "issued"
 
 export const isReopenable = (status: RepairReceivedNoteStatus) => status === "cancelled"
 
 // One step of a repair job's history (oldest first). repairReopened: a completed repair back in progress; reopened: a
-// cancelled job back where it was; the rest from invoiceCreated: what happened to its repair invoice.
+// cancelled job back where it was; quotation…: what happened to its repair quotation; the rest from invoiceCreated: to its
+// repair invoice.
 export type RepairJobAction =
   | "received"
   | "confirmed"
   | "repairCreated"
   | "repairCompleted"
   | "repairReopened"
+  | "quotationCreated"
+  | "quotationPaymentConfirmed"
+  | "quotationCreditConfirmed"
+  | "quotationConfirmationUndone"
+  | "quotationCancelled"
   | "invoiceCreated"
   | "paymentConfirmed"
   | "creditConfirmed"
@@ -51,6 +58,11 @@ export const jobActionLabels: Record<RepairJobAction, string> = {
   repairCreated: "Repair created",
   repairCompleted: "Repair completed",
   repairReopened: "Repair reopened",
+  quotationCreated: "Quotation created",
+  quotationPaymentConfirmed: "Quotation payment confirmed",
+  quotationCreditConfirmed: "Quotation credit confirmed",
+  quotationConfirmationUndone: "Quotation confirmation undone",
+  quotationCancelled: "Quotation cancelled",
   invoiceCreated: "Invoice created",
   paymentConfirmed: "Invoice payment confirmed",
   creditConfirmed: "Invoice credit confirmed",
@@ -69,7 +81,7 @@ export interface RepairJobEvent {
   // The job's status before; null when the note was saved.
   fromStatus: RepairReceivedNoteStatus | null
   toStatus: RepairReceivedNoteStatus
-  // Set on repairReopened, invoiceCancelled, cancelled and reopened.
+  // Set on repairReopened, quotationCancelled, invoiceCancelled, cancelled and reopened.
   reason: string | null
   creator: { id: string; name: string } | null
   createdAt: string

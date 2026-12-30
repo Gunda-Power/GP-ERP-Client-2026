@@ -4,7 +4,7 @@ import { loadSavedList } from "@/app/browserStore"
 import { mergeRows } from "@/app/liveList"
 import { http } from "@/lib/http"
 import { pick } from "@/lib/utils"
-import { customerRowFields, type Customer, type CustomerRow, type CustomerUpdate, type NewCustomer } from "./types"
+import { customerRowFields, type Customer, type CustomerRow, type CustomerUpdate, type NewCustomer, type SalesPerson } from "./types"
 
 // Every active customer as a list row, so the grid can search, sort and page them in the browser. The copy saved in the
 // browser plus what changed since, or every row in one request (app/browserStore.ts).
@@ -14,6 +14,11 @@ export function fetchCustomers(): Promise<CustomerRow[]> {
 
 export async function fetchCustomer(id: string): Promise<Customer> {
   const { data } = await http.get<Customer>(`/customers/${id}`)
+  return data
+}
+
+export async function fetchSalesPersons(): Promise<SalesPerson[]> {
+  const { data } = await http.get<SalesPerson[]>("/customers/sales-persons")
   return data
 }
 
@@ -57,6 +62,11 @@ export function useCustomers() {
 
 export function useCustomer(id: string) {
   return useQuery({ queryKey: ["customers", "detail", id], queryFn: () => fetchCustomer(id) })
+}
+
+// The users the customer form's sales person can be.
+export function useSalesPersons() {
+  return useQuery({ queryKey: ["customers", "sales-persons"], queryFn: fetchSalesPersons, staleTime: 30 * 60_000, gcTime: 60 * 60_000 })
 }
 
 export function useCreateCustomer() {

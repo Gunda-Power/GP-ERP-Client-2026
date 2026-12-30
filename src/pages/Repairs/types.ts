@@ -1,4 +1,5 @@
 import type { InvoiceStatus } from "@/pages/MoneyDocuments/Invoices/types"
+import type { JobQuotation } from "@/pages/MoneyDocuments/RepairQuotations/types"
 import type { RepairJobEvent, RepairReceivedNoteStatus } from "@/pages/RepairReceivedNotes/types"
 
 // Mirrors RepairStatus in GP-ERP-Server/prisma/schema.prisma (docs/plans/after-sales.md, D19–D21): a repair is made in
@@ -20,6 +21,9 @@ export const isEditable = (status: RepairStatus) => status === "inProgress"
 export const isReopenable = (status: RepairStatus) => status === "completed"
 
 export const canInvoice = (status: RepairStatus) => status === "completed"
+
+// Its price can be quoted before the work is done.
+export const canQuote = (status: RepairStatus) => status === "inProgress" || status === "completed"
 
 interface Person {
   id: string
@@ -93,6 +97,8 @@ export interface Repair extends Omit<RepairSummary, "repairReceivedNote"> {
   }
   parts: RepairPart[]
   completer: Person | null
+  // Its quotations, newest first; at most one is open (openQuotationOf).
+  quotations: JobQuotation[]
   // Its repair invoices, newest first; at most one isn't cancelled (a draft or finalized one).
   invoices: { id: number; draftNumber: string; invoiceNumber: string | null; status: InvoiceStatus; grandTotal: number }[]
   // The whole job's history, oldest first.

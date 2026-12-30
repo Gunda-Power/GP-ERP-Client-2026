@@ -186,7 +186,9 @@ export function useUpdateUserDropdown() {
     mutationFn: updateUserDropdown,
     onSuccess: (dropdown) => {
       void queryClient.invalidateQueries({ queryKey: ["dropdowns"] })
-      // The quotation form's sales manager list and the delivery notes' verifier and issuer lists come from these.
+      // The customer form's sales person list, the quotation form's sales manager list and the delivery notes' verifier
+      // and issuer lists come from these.
+      void queryClient.invalidateQueries({ queryKey: ["customers", "sales-persons"] })
       void queryClient.invalidateQueries({ queryKey: ["quotations", "sales-managers"] })
       void queryClient.invalidateQueries({ queryKey: ["delivery-notes", "item-verifiers"] })
       void queryClient.invalidateQueries({ queryKey: ["delivery-notes", "item-issuers"] })

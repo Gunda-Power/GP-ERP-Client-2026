@@ -4,7 +4,8 @@ import { PageLoader } from "@/components/PageLoader"
 import { QueryError } from "@/components/StatusView"
 import { TopBarActions } from "@/components/TopBarActions"
 import { BackButton } from "@/components/TopBarButton"
-import { invoiceNumberOf } from "@/pages/MoneyDocuments/Invoices/types"
+import { invoiceNumberOf, paymentMethods } from "@/pages/MoneyDocuments/Invoices/types"
+import { useProducts } from "@/pages/Products/api"
 import { useUpdateWarrantyInvoice, useWarrantyInvoice } from "./api"
 import { WarrantyInvoiceForm } from "./CreateWarrantyInvoicePage"
 import { dayIn } from "./types"
@@ -14,6 +15,7 @@ export function EditWarrantyInvoicePage() {
   const navigate = useNavigate()
   const { data: settings } = useSettings()
   const invoice = useWarrantyInvoice(id)
+  const products = useProducts()
   const updateInvoice = useUpdateWarrantyInvoice()
 
   const back = { to: `/warranty-invoices/${id}`, label: "Warranty invoice" }
@@ -59,6 +61,18 @@ export function EditWarrantyInvoicePage() {
         soldOn: claim.oldInvoiceFinalizedAt && dayIn(claim.oldInvoiceFinalizedAt, settings?.timezone),
         faultyWarrantyEndsAt: claim.faultyWarrantyEndsAt,
       }}
+      agreed={
+        saved.quotation
+          ? {
+              quotationNumber: saved.quotation.quotationNumber,
+              customer: saved.customer,
+              feeRate: saved.serviceTaxRate ?? 0,
+              charge: { subtotal: saved.subtotal, tax: saved.taxTotal, total: saved.grandTotal },
+              paymentMethods,
+              isConfirmed: false,
+            }
+          : undefined
+      }
       initial={{
         customerId: saved.customerId,
         paymentMethod: saved.paymentMethod ?? "",
@@ -74,6 +88,7 @@ export function EditWarrantyInvoicePage() {
           title: item.description,
           scanned: saved.serialPicks.filter((pick) => pick.productId === item.productId).length,
           quantity: String(item.quantity),
+          soldInFractions: products.data?.find((product) => product.id === item.productId)?.soldInFractions ?? true,
           choice: item.warrantyChoice ?? "",
           months: item.warrantyChoice === "other" ? String(item.warrantyMonths) : "",
           reason: item.warrantyReason ?? "",

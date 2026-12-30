@@ -25,12 +25,14 @@ import { AdvancedFiltersButton, glass, SharedAdvancedFilters } from "@/pages/Rep
 import { reportFileName, useAdvancedFilters, useSharedFilterDetails } from "@/pages/Reports/reportFilterParams"
 import { InvoiceStatusLabel } from "@/pages/MoneyDocuments/Invoices/InvoiceStatus"
 import { paymentMethodLabels, statusLabels, type InvoiceStatus } from "@/pages/MoneyDocuments/Invoices/types"
+import { typeLabels as creditNoteTypeLabels } from "@/pages/MoneyDocuments/CreditNotes/types"
 import { downloadInvoiceReportExcel, useInvoiceReport } from "./api"
-import { invoiceTypeLabels, type InvoiceReportRow, type InvoiceType } from "./types"
+import { invoiceTypeLabels, type InvoiceReportCreditNote, type InvoiceReportRow, type InvoiceType } from "./types"
 
 // More rows than this (about 50 pages) make the browser struggle to build the PDF.
 const MAX_PDF_ROWS = 2_000
 const columnHelper = createColumnHelper<GridFeatures, InvoiceReportRow>()
+const creditNoteColumnHelper = createColumnHelper<GridFeatures, InvoiceReportCreditNote>()
 
 const invoicePages = {
   sales: { to: "/invoices", permission: "INVOICES.VIEW" },
@@ -109,6 +111,34 @@ export function InvoiceReportPage() {
         columnHelper.accessor("grandTotal", {
           header: () => <div className="text-right">Total</div>,
           cell: (info) => <div className="text-right whitespace-nowrap tabular-nums">{format.money(info.getValue())}</div>,
+        }),
+      ]),
+    [format],
+  )
+
+  const creditNoteColumns = useMemo(
+    () =>
+      creditNoteColumnHelper.columns([
+        creditNoteColumnHelper.accessor("creditNoteNumber", {
+          header: "Credit note No.",
+          cell: (info) => (
+            <DocumentLink permission="CREDIT_NOTES.VIEW" to={`/credit-notes/${info.row.original.id}`}>
+              {info.getValue()}
+            </DocumentLink>
+          ),
+        }),
+        creditNoteColumnHelper.accessor("invoiceNumber", { header: "Invoice No." }),
+        creditNoteColumnHelper.accessor((row) => creditNoteTypeLabels[row.type], { id: "type", header: "Type" }),
+        creditNoteColumnHelper.accessor("date", {
+          header: "Date",
+          cell: (info) => <span className="whitespace-nowrap">{format.date(info.getValue())}</span>,
+        }),
+        creditNoteColumnHelper.accessor("customerName", { header: "Customer" }),
+        creditNoteColumnHelper.accessor("salesManagerName", { header: "Sales person" }),
+        creditNoteColumnHelper.accessor("branchName", { header: "Branch" }),
+        creditNoteColumnHelper.accessor("grandTotal", {
+          header: () => <div className="text-right">Total</div>,
+          cell: (info) => <div className="text-right whitespace-nowrap tabular-nums">{format.money(-info.getValue() || 0)}</div>,
         }),
       ]),
     [format],
@@ -257,6 +287,12 @@ export function InvoiceReportPage() {
               ...(report.data.cancelled
                 ? [{ label: `Cancelled since (${report.data.cancelled.invoices.toLocaleString()})`, value: format.money(report.data.cancelled.total), pill: "bg-destructive" }]
                 : []),
+              ...(report.data.creditNotes && report.data.net
+                ? [
+                    { label: `Credit notes (${report.data.creditNotes.totals.creditNotes.toLocaleString()})`, value: format.money(-report.data.creditNotes.totals.total || 0), pill: "bg-chart-2" },
+                    { label: "Total less credit notes", value: format.money(report.data.net.total), pill: "bg-status-done" },
+                  ]
+                : []),
             ]}
           />
           <DataGrid
@@ -266,6 +302,18 @@ export function InvoiceReportPage() {
             defaultPageSize={100}
             getRowId={(row) => String(row.id)}
           />
+          {report.data.creditNotes && report.data.creditNotes.rows.length > 0 && (
+            <section className="space-y-2">
+              <h2 className="text-lg font-semibold">Credit notes approved in the period</h2>
+              <DataGrid
+                columns={creditNoteColumns}
+                query={{ data: report.data.creditNotes.rows, isPending: false, error: null }}
+                label="credit notes"
+                defaultPageSize={100}
+                getRowId={(row) => String(row.id)}
+              />
+            </section>
+          )}
         </>
       )}
     </div>

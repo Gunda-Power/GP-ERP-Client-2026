@@ -37,6 +37,8 @@ export function ItemReportDocument({ report, details, format }: ItemReportDocume
     { label: "Discount", value: format.money(report.totals.discount) },
     { label: "VAT", value: format.money(report.totals.vat) },
     { label: "Total", value: format.money(report.totals.total) },
+    { label: `Credit notes (${report.creditNotes.totals.quantity.toLocaleString()} returned)`, value: format.money(-report.creditNotes.totals.total || 0) },
+    { label: `Total less credit notes (qty ${report.net.quantity.toLocaleString()})`, value: format.money(report.net.total) },
   ]
   return (
     <Document title="Item report">
@@ -78,6 +80,23 @@ export function ItemReportDocument({ report, details, format }: ItemReportDocume
             </View>
           )
         })}
+        {report.creditNotes.rows.length > 0 && (
+          <View style={{ marginTop: 14 }}>
+            <Text style={styles.totalValue}>Credit note lines approved in the period</Text>
+            {report.creditNotes.rows.map((row) => (
+              <View key={row.id} style={styles.row} wrap={false}>
+                <Text style={[styles.cell, { width: "14%" }]}>{row.creditNoteNumber}</Text>
+                <Text style={[styles.cell, { width: "14%" }]}>{row.invoiceNumber}</Text>
+                <Text style={[styles.cell, { width: "9%" }]}>{format.date(row.date)}</Text>
+                <Text style={[styles.cell, { width: "18%" }]}>{row.customerName}</Text>
+                <Text style={[styles.cell, { width: "12%" }]}>{row.sku}</Text>
+                <Text style={[styles.cell, { width: "18%" }]}>{row.productName}</Text>
+                <Text style={[styles.cell, { width: "5%", textAlign: "right" }]}>{(-row.quantity || 0).toLocaleString()}</Text>
+                <Text style={[styles.cell, { width: "10%", textAlign: "right" }]}>{format.money(-row.lineTotal || 0)}</Text>
+              </View>
+            ))}
+          </View>
+        )}
       </Page>
     </Document>
   )

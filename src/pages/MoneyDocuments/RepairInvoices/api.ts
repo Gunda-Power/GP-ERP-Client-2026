@@ -136,9 +136,10 @@ export function useCreateRepairInvoice(requestKey: string) {
     mutationFn: (body: NewRepairInvoice) => createRepairInvoice(body, requestKey),
     onSuccess: (invoice) => {
       queryClient.setQueryData<RepairInvoiceSummary[]>(["repair-invoices", "list"], (list) => list && mergeRows(list, [invoice], madeSinceWindow))
-      // The repair and its note now show the invoice.
+      // The repair, its note and its quotation now show the invoice.
       void queryClient.invalidateQueries({ queryKey: ["repairs", "detail"] })
       void queryClient.invalidateQueries({ queryKey: ["repair-received-notes", "detail"] })
+      void queryClient.invalidateQueries({ queryKey: ["repair-quotations", "detail"] })
       toast.success(`Created invoice ${invoiceNumberOf(invoice)}`)
     },
     onError: (error) => {
@@ -226,6 +227,7 @@ export function useFinalizeRepairInvoice() {
       // The repair and its note are issued.
       void queryClient.invalidateQueries({ queryKey: ["repairs", "detail"] })
       void queryClient.invalidateQueries({ queryKey: ["repair-received-notes", "detail"] })
+      void queryClient.invalidateQueries({ queryKey: ["repair-quotations", "detail"] })
       toast.success(`Finalized invoice ${invoiceNumberOf(invoice)}`)
     },
     onError: (error) => {
@@ -244,6 +246,7 @@ export function useCancelRepairInvoice() {
       void queryClient.invalidateQueries({ queryKey: ["repair-invoices", "detail"] })
       void queryClient.invalidateQueries({ queryKey: ["repairs", "detail"] })
       void queryClient.invalidateQueries({ queryKey: ["repair-received-notes", "detail"] })
+      void queryClient.invalidateQueries({ queryKey: ["repair-quotations", "detail"] })
       toast.success(`Cancelled invoice ${invoiceNumberOf(invoice)}`)
     },
     onError: (error) => {
