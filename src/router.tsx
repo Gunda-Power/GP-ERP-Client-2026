@@ -105,6 +105,7 @@ const EditQuotationPage = lazy(() => import("@/pages/MoneyDocuments/Quotations/E
 const QuotationPage = lazy(() => import("@/pages/MoneyDocuments/Quotations/QuotationPage").then((m) => ({ default: m.QuotationPage })))
 const QuotationsPage = lazy(() => import("@/pages/MoneyDocuments/Quotations/QuotationsPage").then((m) => ({ default: m.QuotationsPage })))
 const ReportPage = lazy(() => import("@/pages/Reports/ReportPage").then((m) => ({ default: m.ReportPage })))
+const SmsPage = lazy(() => import("@/pages/Sms/SmsPage").then((m) => ({ default: m.SmsPage })))
 const SuppliersPage = lazy(() => import("@/pages/Suppliers/SuppliersPage").then((m) => ({ default: m.SuppliersPage })))
 const SupplierPage = lazy(() => import("@/pages/Suppliers/SupplierPage").then((m) => ({ default: m.SupplierPage })))
 const EditSupplierPage = lazy(() => import("@/pages/Suppliers/EditSupplierPage").then((m) => ({ default: m.EditSupplierPage })))
@@ -924,6 +925,14 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission permission="ROLES.EDIT">
             <EditRolePage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: "sms",
+        element: (
+          <RequirePermission permission="SMS.VIEW">
+            <SmsPage />
           </RequirePermission>
         ),
       },

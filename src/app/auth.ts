@@ -26,6 +26,7 @@ export type PermissionKey =
   | "WAREHOUSES.CREATE"
   | "WAREHOUSES.EDIT"
   | "WAREHOUSES.DELETE"
+  | "SMS.VIEW"
   | "DASHBOARD.VIEW"
   | "PRODUCTS.VIEW"
   | "PRODUCTS.CREATE"

@@ -393,6 +393,7 @@ pattern is settled (list, form, settings, dashboard), add it here and to the ski
 | `/admin?section=product-sync` | `pages/ProductSync/ProductSyncCard.tsx` |
 | `/admin/users/:id/edit` | `pages/Admin/EditUserPage.tsx` |
 | `/admin/roles/:id/edit` | `pages/Admin/EditRolePage.tsx` |
+| `/sms` | `pages/Sms/SmsPage.tsx` |
 | any other URL | `NotFoundPage` from `components/StatusView.tsx` |
 
 Backend: `GP-ERP-Server` (API docs at http://localhost:3000/docs). Set `VITE_API_URL=http://localhost:3000/api/v1` in `.env`.

@@ -1,4 +1,4 @@
-import { ArrowLeftRightIcon, ArrowUpDownIcon, BarChart3Icon, BoxesIcon, HammerIcon, ShieldAlertIcon, ReceiptIcon, Undo2Icon, WrenchIcon, ChartGanttIcon, ClipboardListIcon, FileTextIcon, LayoutDashboardIcon, PackageCheckIcon, PackageIcon, PackageOpenIcon, ReceiptTextIcon, ScanBarcodeIcon, ShieldCheckIcon, ShieldIcon, ShoppingCartIcon, SigmaIcon, TruckIcon, UsersIcon, type LucideIcon } from "lucide-react"
+import { ArrowLeftRightIcon, ArrowUpDownIcon, BarChart3Icon, BoxesIcon, HammerIcon, MessageSquareIcon, ShieldAlertIcon, ReceiptIcon, Undo2Icon, WrenchIcon, ChartGanttIcon, ClipboardListIcon, FileTextIcon, LayoutDashboardIcon, PackageCheckIcon, PackageIcon, PackageOpenIcon, ReceiptTextIcon, ScanBarcodeIcon, ShieldCheckIcon, ShieldIcon, ShoppingCartIcon, SigmaIcon, TruckIcon, UsersIcon, type LucideIcon } from "lucide-react"
 
 import type { PermissionKey } from "@/app/auth"
 
@@ -28,6 +28,7 @@ export function canOpen(can: (permission: PermissionKey) => boolean, permission:
 export const appPages: AppPage[] = [
   { label: "Dashboard", to: "/", icon: LayoutDashboardIcon, end: true, permission: "DASHBOARD.VIEW" },
   { label: "Admin", to: "/admin", icon: ShieldIcon, end: false, permission: adminPermissions, section: "System" },
+  { label: "SMS", to: "/sms", icon: MessageSquareIcon, end: false, permission: "SMS.VIEW", section: "System" },
   { label: "Customers", to: "/customers", icon: UsersIcon, end: false, permission: "CUSTOMERS.VIEW", section: "Master data" },
   { label: "Suppliers", to: "/suppliers", icon: TruckIcon, end: false, permission: "SUPPLIERS.VIEW", section: "Master data" },
   { label: "Products", to: "/products", icon: PackageIcon, end: false, permission: "PRODUCTS.VIEW", section: "Master data" },
