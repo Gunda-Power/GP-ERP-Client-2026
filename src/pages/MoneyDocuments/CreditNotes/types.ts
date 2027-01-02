@@ -1,5 +1,6 @@
 import type { Approval } from "@/pages/InternalRequisitions/types"
-import type { InvoiceCustomer } from "@/pages/MoneyDocuments/Invoices/types"
+import type { InvoiceSerialPick } from "@/pages/MoneyDocuments/Invoices/types"
+import type { DocumentCustomer } from "@/pages/MoneyDocuments/Quotations/types"
 import type { CreditFigures } from "@/pages/MoneyDocuments/creditAmounts"
 import { toCents } from "@/pages/MoneyDocuments/preview"
 
@@ -72,7 +73,7 @@ export interface CreditNoteItem {
   invoiceItemId: number | null
   isServiceCharge: boolean
   productId: string | null
-  product: { sku: string; title: string; imageUrl: string | null } | null
+  product: { sku: string; title: string; description: string | null; category: { name: string }; imageUrl: string | null } | null
   description: string
   // Units returned; 0 on an amount only.
   quantity: number
@@ -83,12 +84,12 @@ export interface CreditNoteItem {
   discountAmount: number
   taxAmount: number
   lineTotal: number
-  serialItems: { serialItem: { id: number; serialNumber: string; palletNumber: string | null } }[]
+  serialItems: { serialItem: Omit<InvoiceSerialPick["serialItem"], "warehouseId"> }[]
 }
 
 export interface CreditNote extends Omit<CreditNoteSummary, "customer" | "invoice"> {
   invoice: CreditNoteSummary["invoice"] & { finalizedAt: string | null; grandTotal: number; isImported: boolean }
-  customer: InvoiceCustomer
+  customer: DocumentCustomer
   items: CreditNoteItem[]
   approver: Person | null
   canceller: Person | null

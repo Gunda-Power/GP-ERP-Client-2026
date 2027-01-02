@@ -1,21 +1,13 @@
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer"
-import type { DeliveryNote } from "./types"
 import { company } from "@/app/company"
+import { accessoryText } from "@/pages/MoneyDocuments/Invoices/types"
+import { printedWarranty } from "@/pages/Products/types"
+import type { DeliveryNote } from "./types"
 
-// The warranty card of a delivered note, ported from the old system's PDF (GP-System-Client/src/components/
-// deliveryNotes/WarrentyCardPdf.js). Keep the layout, styles and wording as they are there. Differences, because the
-// data differs: a line is on the card when its warranty is over 0 months (the old one also listed inverters with no
-// warranty, by category, which the new lines don't carry); the old "Warranty Serial No" was a random number made at
-// each download, here it is the delivery note's number, so a card can be traced; the period is worded from the line's
-// months; a unit's accessories print as "(<accessory> Serial: <serial>)", the old "(WiFi Stick Serial: …)". The old
-// "one-to-one replacement" and Suntree cable notes depended on product categories and are left out.
-
-// "24" months → "2 years", "18" → "18 months".
-function periodText(months: number) {
-  if (months % 12 !== 0) return `${months} months`
-  const years = months / 12
-  return years === 1 ? "1 year" : `${years} years`
-}
+// The warranty card of a delivered note, an exact copy of the old system's PDF (GP-System-Client/src/components/
+// deliveryNotes/WarrentyCardPdf.js). Keep the layout, styles and wording as they are there. One difference: the old
+// "Warranty Serial No" was a random number made at each download; here it is the invoice's number, so a card can be
+// looked up.
 
 // The page passes "" for the company's own country (useAddressCountry).
 function documentAddress(customer: DeliveryNote["invoice"]["customer"], countryName: string) {
@@ -33,7 +25,13 @@ interface WarrantyCardDocumentProps {
 export function WarrantyCardDocument({ note, invoiceDate, countryName }: WarrantyCardDocumentProps) {
   const { invoice } = note
   const { customer } = invoice
-  const lines = invoice.items.filter((item) => item.warrantyMonths > 0)
+
+  // An inverter is listed even without a warranty, as on the old card.
+  const lines = invoice.items.filter((item) => item.warrantyMonths > 0 || item.product.category.name.includes("Inverter"))
+
+  const [firstItem] = invoice.items
+
+  const cableWarranty = firstItem?.product.category.name === "DC & AC Cables" && firstItem.warrantyMonths
 
   return (
     <Document title={`${customer.name} Warranty Card`}>
@@ -48,7 +46,7 @@ export function WarrantyCardDocument({ note, invoiceDate, countryName }: Warrant
           </View>
           <View style={{ width: "100%", flexDirection: "row" }}>
             <View style={styles.middleBody}>
-              <Text style={styles.data}>Warranty Serial No : {note.deliveryNoteNumber}</Text>
+              <Text style={styles.data}>Warranty Serial No : {invoice.invoiceNumber ?? ""}</Text>
               <Text style={styles.data}>Customer&apos;s Name : {customer.name}</Text>
               <Text style={styles.data}>Customer&apos;s Address: {documentAddress(customer, countryName)}</Text>
               <Text style={styles.data}>Invoice No : {invoice.invoiceNumber ?? ""}</Text>
@@ -56,18 +54,21 @@ export function WarrantyCardDocument({ note, invoiceDate, countryName }: Warrant
             </View>
             <View style={{ width: "35%" }}>
               <View style={styles.marginTop}>
-                <Text style={styles.footerInfo}>{company.distributorName}</Text>
+                <Text style={styles.footerInfo}>{company.warrantyCardName}</Text>
               </View>
               <Text style={styles.footerInfo}>
                 {company.street} {company.city}, {company.country}
               </Text>
-              <Text style={styles.footerInfo}>Tel: {company.phones}</Text>
+              <Text style={styles.footerInfo}>Tel: {company.warrantyCardPhones}</Text>
               <Text style={styles.footerInfo}>{company.email}</Text>
               <Text style={styles.footerInfo}>{company.website}</Text>
             </View>
           </View>
           {lines.map((item) => {
             const picks = invoice.serialPicks.filter((pick) => pick.productId === item.productId)
+
+            const isInverter = item.product.category.name.includes("Inverter")
+
             return (
               <View key={item.lineNo} style={styles.productData}>
                 <Text style={{ marginBottom: 15 }}>Product Name: {item.description} </Text>
@@ -76,19 +77,22 @@ export function WarrantyCardDocument({ note, invoiceDate, countryName }: Warrant
                     <Text style={{ marginBottom: 15 }}>Serial Numbers: </Text>
                     <View style={{ width: "100%", flexDirection: "row", flexWrap: "wrap", marginBottom: 15 }}>
                       {picks.map(({ serialItem }) => (
-                        <View key={serialItem.id} style={styles.flexBox}>
+                        <View key={serialItem.id}>
                           <Text style={{ marginRight: 20 }}>
-                            {serialItem.serialNumber}{" "}
-                            {serialItem.accessories
-                              .map((accessory) => `(${accessory.accessory.name} Serial: ${accessory.serialNumber})`)
-                              .join(" | ")}
+                            {serialItem.serialNumber} {accessoryText(item.product.category.name, serialItem.accessories)}
                           </Text>
                         </View>
                       ))}
                     </View>
                   </View>
                 )}
-                <Text>Warranty Period - {periodText(item.warrantyMonths)}</Text>
+                <View>
+                  <Text>
+                    {" "}
+                    {item.warrantyMonths > 0 &&
+                      `Warranty Period - ${printedWarranty(item.warrantyMonths)}${isInverter ? " (one-to-one replacement)" : ""}`}
+                  </Text>
+                </View>
               </View>
             )
           })}
@@ -118,6 +122,7 @@ export function WarrantyCardDocument({ note, invoiceDate, countryName }: Warrant
               being honored by the manufacturer company. Similarly we {company.name} will also not issue replacements if
               Manufacturer does not advice us to offer this.
             </Text>
+            {cableWarranty ? <Text style={styles.notesText}>* Suntree DC &amp; AC cables - {printedWarranty(cableWarranty)}</Text> : null}
           </View>
         </View>
       </Page>
@@ -125,8 +130,7 @@ export function WarrantyCardDocument({ note, invoiceDate, countryName }: Warrant
   )
 }
 
-// Same names and values as the old WarrentyCardPdf.js styles; its `border: true` and `borderBottom: true` drew nothing
-// in the old react-pdf, so they are left out.
+// Same names and values as the old WarrentyCardPdf.js styles; its `border: true` is a 1pt black border.
 const styles = StyleSheet.create({
   page: {
     backgroundColor: "white",
@@ -153,12 +157,9 @@ const styles = StyleSheet.create({
   productData: {
     marginTop: 4,
     fontSize: 10,
+    borderWidth: 1,
+    borderColor: "black",
     padding: 4,
-  },
-  flexBox: {
-    flexDirection: "row",
-    paddingTop: 3,
-    paddingBottom: 3,
   },
   footerInfo: {
     fontSize: 8,
@@ -178,6 +179,8 @@ const styles = StyleSheet.create({
   headerpart2: {
     fontSize: 18,
     marginTop: 3,
+    borderBottomWidth: 1,
+    borderColor: "black",
     marginBottom: 4,
   },
   middleBody: {

@@ -92,7 +92,7 @@ export interface DeliveryNote extends Omit<DeliveryNoteSummary, "invoice"> {
       // Warranty starts on the invoice: its end date is set when the invoice is finalized.
       warrantyMonths: number
       warrantyEndsAt: string | null
-      product: { sku: string; title: string; imageUrl: string | null }
+      product: { sku: string; title: string; description: string | null; category: { name: string }; imageUrl: string | null }
     }[]
     // The units scanned on the invoice for its serial-numbered lines.
     serialPicks: {

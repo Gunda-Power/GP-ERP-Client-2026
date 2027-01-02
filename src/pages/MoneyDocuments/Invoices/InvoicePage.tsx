@@ -26,6 +26,7 @@ import { ConfirmButton } from "@/components/ConfirmButton"
 import { fromCents, toCents } from "@/pages/MoneyDocuments/preview"
 import { CreditNoteStatusLabel } from "@/pages/MoneyDocuments/CreditNotes/CreditNoteStatus"
 import { typeLabels as creditNoteTypeLabels } from "@/pages/MoneyDocuments/CreditNotes/types"
+import { paymentTermsLabel } from "@/pages/MoneyDocuments/Quotations/types"
 import { DeliveryNoteStatusLabel } from "@/pages/DeliveryNotes/DeliveryNoteStatus"
 import {
   useCancelInvoice,
@@ -167,6 +168,7 @@ export function InvoicePage() {
     ["Date", format.date(invoice.finalizedAt ?? invoice.createdAt)],
     ["Due Date", format.date(invoice.dueDate)],
     ["Sales Person", invoice.salesManager.name],
+    ["Payment Terms", paymentTermsLabel(invoice.paymentTerms)],
     ...(invoice.paymentMethod
       ? ([
           [

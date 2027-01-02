@@ -1,32 +1,45 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { BanknoteIcon, ClipboardListIcon, PackageIcon, SaveIcon, UserIcon } from "lucide-react"
-import { useMemo, useState } from "react"
-import { useForm, useWatch } from "react-hook-form"
+import { CheckIcon, SaveIcon, TriangleAlertIcon } from "lucide-react"
+import { useMemo, useState, type ReactNode } from "react"
+import { useForm, useWatch, type Control } from "react-hook-form"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { z } from "zod"
 import { useCan } from "@/app/auth"
+import { company } from "@/app/company"
 import { useFormat, useSettings } from "@/app/settings"
-import { FormSection, RequiredMark } from "@/components/FormSection"
+import { RequiredMark } from "@/components/FormSection"
 import { PageLoader } from "@/components/PageLoader"
 import { QueryError } from "@/components/StatusView"
 import { TopBarActions } from "@/components/TopBarActions"
 import { BackButton, TopBarButton } from "@/components/TopBarButton"
+import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { newRequestKey } from "@/lib/http"
+import { cn } from "@/lib/utils"
+import { useCustomers } from "@/pages/Customers/api"
 import { CustomerPicker } from "@/pages/Customers/CustomerPicker"
+import type { CustomerRow } from "@/pages/Customers/types"
 import { invoiceNumberOf, isCancelled, paymentDetailsLabels, paymentMethodLabels, paymentMethods, type PaymentMethod } from "@/pages/MoneyDocuments/Invoices/types"
 import { useProducts } from "@/pages/Products/api"
-import { lineAmounts } from "@/pages/MoneyDocuments/lineForm"
+import { ProductThumbnail } from "@/pages/Products/ProductPicker"
+import { fillable, lineAmounts, plainAmount, withCommas } from "@/pages/MoneyDocuments/lineForm"
 import { useRepairQuotation } from "@/pages/MoneyDocuments/RepairQuotations/api"
 import { isConfirmed, openQuotationOf, quotationBlocker } from "@/pages/MoneyDocuments/RepairQuotations/types"
 import { useRepair } from "@/pages/Repairs/api"
 import { canInvoice } from "@/pages/Repairs/types"
 import { useCreateRepairInvoice } from "./api"
 import { agreedAmounts, type AgreedAmounts, type RepairInvoiceFields } from "./types"
+
+const backCardClass = "absolute inset-x-0 top-0 h-14 overflow-hidden rounded-2xl shadow-md shadow-primary/20"
+const backCardFadeClass = "h-full bg-linear-to-r from-transparent via-card/35 to-card/70"
+const glassCardClass =
+  "relative gap-0 overflow-hidden border-white/60 bg-card/75 py-0 shadow-2xl shadow-primary/15 inset-shadow-sm inset-shadow-white/70 backdrop-blur-xl dark:border-white/10 dark:bg-card/70 dark:shadow-black/40 dark:inset-shadow-white/10"
+const glassEdgeClass =
+  "pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-primary/60 to-transparent"
 
 // Money as the server stores it: 2 decimals at most. Prices and the service charge are without VAT.
 const amount = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, "Enter an amount, e.g. 1250.50")
@@ -222,30 +235,34 @@ export function CreateRepairInvoicePage() {
   )
 }
 
-// Shared by the create and edit pages. Saves a draft (made from a quotation: confirmed as the quotation was), finalized
-// once paid. The totals here are a preview; the server works out the saved ones. An `agreed` invoice shows the saved
-// figures of its quotation instead.
+// Shared by the create and edit pages, laid out as the invoice itself (RepairInvoicePage.tsx). Saves a draft (made from a
+// quotation: confirmed as the quotation was), finalized once paid. The totals here are a preview; the server works out the
+// saved ones. An `agreed` invoice shows the saved figures of its quotation instead.
 export function RepairInvoiceForm({ title, submitLabel, back, pending, job, initial, isEdit = false, agreed, onSubmit }: RepairInvoiceFormProps) {
   const format = useFormat()
   const can = useCan()
+  const { data: settings } = useSettings()
+  const customers = useCustomers()
+  const products = useProducts()
+  const productsById = useMemo(() => new Map(products.data?.map((product) => [product.id, product])), [products.data])
+  const form = useForm<RepairInvoiceValues>({ resolver: zodResolver(schema), defaultValues: initial })
+  const customerId = useWatch({ control: form.control, name: "customerId" })
+  const paymentMethod = useWatch({ control: form.control, name: "paymentMethod" })
+  const lines = useWatch({ control: form.control, name: "lines" })
+  const serviceCharge = useWatch({ control: form.control, name: "serviceCharge" })
 
   // Without it the prices are the server's to keep (the product's, the repair's charge), so they aren't sent: a stale
   // product price in this browser can't then be refused as a change (plan D27).
   const mayChangePrices = can("REPAIR_INVOICES.CHANGE_PRICES") && !agreed
 
-  const { data: settings } = useSettings()
-
   const vatRate = agreed?.amounts.vatRate ?? settings?.vatRate ?? 0
-
-  const form = useForm<RepairInvoiceValues>({ resolver: zodResolver(schema), defaultValues: initial })
-
-  const paymentMethod = useWatch({ control: form.control, name: "paymentMethod" })
 
   const detailsLabel = paymentMethod ? paymentDetailsLabels[paymentMethod] : undefined
 
-  const lines = useWatch({ control: form.control, name: "lines" })
+  // A quoted invoice's customer is the quotation's: it isn't picked here.
+  const fixedCustomer = agreed?.customer
 
-  const serviceCharge = useWatch({ control: form.control, name: "serviceCharge" })
+  const customer = customers.data?.find((item) => item.id === customerId)
 
   // A part is a line with no discount; the service charge is one more, of quantity 1 (the server's sums, the same way).
   const amounts = useMemo(() => {
@@ -261,7 +278,24 @@ export function RepairInvoiceForm({ title, submitLabel, back, pending, job, init
 
   const sum = (pick: (line: AgreedAmounts["service"]) => number) => all.reduce((total, line) => total + pick(line), 0)
 
-  const totals = agreed?.amounts.totals ?? { subtotal: sum((line) => line.subtotal), tax: sum((line) => line.tax), total: sum((line) => line.total) }
+  const figures = agreed?.amounts.totals ?? { subtotal: sum((line) => line.subtotal), tax: sum((line) => line.tax), total: sum((line) => line.total) }
+
+  const totals: [string, number][] = [
+    ["Subtotal", figures.subtotal],
+    [`VAT (${vatRate}%)`, figures.tax],
+  ]
+
+  // The required details, in the order the form asks for them; the first one missing is highlighted.
+  const steps = [
+    { label: "Customer", done: customerId !== "" },
+    { label: "Payment method", done: paymentMethod !== "" || free },
+  ]
+
+  const next = steps.find((step) => !step.done)?.label
+
+  const hasErrors = Object.keys(form.formState.errors).length > 0
+
+  const saveDisabled = pending || (isEdit && !form.formState.isDirty)
 
   const submit = (values: RepairInvoiceValues) =>
     onSubmit({
@@ -287,249 +321,392 @@ export function RepairInvoiceForm({ title, submitLabel, back, pending, job, init
           form="repair-invoice-form"
           icon={SaveIcon}
           label={pending ? "Saving…" : submitLabel}
-          disabled={pending || (isEdit && !form.formState.isDirty)}
+          disabled={saveDisabled}
         />
       </TopBarActions>
-      <form id="repair-invoice-form" onSubmit={form.handleSubmit(submit)} className="mx-auto max-w-6xl space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {agreed && (
-          <p className="text-sm text-muted-foreground">
-            The customer, the prices and the service charge are the ones agreed on quotation {agreed.quotationNumber}, so they can&apos;t be changed here.
-            {!isEdit && agreed.isConfirmed && " Its confirmation comes with it: nobody confirms the same payment again."}
-          </p>
-        )}
-        <Card className="gap-0 divide-y py-0 shadow-card">
-          <FormSection
-            title="Repair"
-            description={`Repair ${job.repairNumber}, from repair received note ${job.repairReceivedNoteNumber}.`}
-            icon={ClipboardListIcon}
-            tone="violet"
-          >
-            <div className="space-y-1 text-sm sm:col-span-2 lg:col-span-3">
-              <p className="text-muted-foreground">Items repaired</p>
-              <ul className="space-y-0.5">
-                {job.items.map((item, index) => (
-                  <li key={index}>
-                    {item.model}
-                    {item.serialNumber && <span className="ml-2 font-mono text-xs text-muted-foreground">{item.serialNumber}</span>}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </FormSection>
-          <FormSection
-            title="Customer"
-            description={
-              agreed
-                ? "Who pays, as quoted."
-                : job.isNonGp
-                  ? "Bought elsewhere: pick the customer who pays, or create them first."
-                  : "Who pays: the item's owner by default."
-            }
-            icon={UserIcon}
-            tone="blue"
-          >
-            {agreed ? (
-              <div className="space-y-1 text-sm sm:col-span-2">
-                <p className="text-muted-foreground">Customer</p>
-                <p className="font-medium">
-                  {agreed.customer.name} <span className="font-normal text-muted-foreground">· {agreed.customer.code}</span>
-                </p>
+      <form id="repair-invoice-form" onSubmit={form.handleSubmit(submit)} className="mx-auto max-w-6xl space-y-5">
+        <div className="space-y-2">
+          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+          <ol className="flex flex-wrap items-center gap-2 text-sm" aria-label="Required details">
+            {steps.map((step, index) => (
+              <li key={step.label} className="flex items-center gap-2">
+                {index > 0 && <span className="h-px w-6 bg-border" aria-hidden />}
+                <span
+                  className={cn(
+                    "flex size-5 items-center justify-center rounded-full text-xs font-semibold",
+                    step.done
+                      ? "bg-status-confirmed text-background"
+                      : step.label === next
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  {step.done ? <CheckIcon className="size-3" /> : index + 1}
+                </span>
+                <span className={cn(step.label === next ? "font-semibold" : !step.done && "text-muted-foreground")}>
+                  {step.label}
+                  <span className="sr-only">{step.done ? ", done" : ", to do"}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+          {agreed && (
+            <p className="text-sm text-muted-foreground">
+              The customer, the prices and the service charge are the ones agreed on quotation {agreed.quotationNumber}, so they can&apos;t be changed here.
+              {!isEdit && agreed.isConfirmed && " Its confirmation comes with it: nobody confirms the same payment again."}
+            </p>
+          )}
+        </div>
+        <div className="relative pt-3">
+          <div aria-hidden className={cn(backCardClass, "bg-primary")}>
+            <div className={backCardFadeClass} />
+          </div>
+          <Card className={glassCardClass}>
+            <div className={glassEdgeClass} />
+            <div className="flex flex-col gap-6 p-5 text-sm sm:p-8">
+              <img src="/invoice-logo.png" alt={company.name} className="w-56 sm:w-72" />
+              <h2 className="text-center text-base font-semibold tracking-widest">DRAFT INVOICE</h2>
+              <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                <SheetRow label="Date of Invoice" boxed>
+                  <span className="text-muted-foreground">Set when finalized</span>
+                </SheetRow>
+                <SheetRow label="Tax Invoice No." boxed>
+                  <span className="text-muted-foreground">Given when finalized</span>
+                </SheetRow>
               </div>
-            ) : (
-              <FormField
-                control={form.control}
-                name="customerId"
-                render={({ field }) => (
-                  <FormItem className="sm:col-span-2">
-                    <FormLabel>
-                      Customer
-                      <RequiredMark />
-                    </FormLabel>
-                    <FormControl>
-                      <CustomerPicker value={field.value} onChange={field.onChange} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            )}
-            {job.typedCustomer && (
-              <div className="space-y-1 text-sm">
-                <p className="text-muted-foreground">On the repair received note</p>
-                <p className="font-medium">{job.typedCustomer.name}</p>
-                {job.typedCustomer.phone && <p className="tabular-nums">{job.typedCustomer.phone}</p>}
+              <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                <div className="space-y-0.5 rounded-md border border-foreground/60 p-3 leading-relaxed">
+                  <p className="mb-2 text-xs text-muted-foreground">Supplier’s TIN: {company.tin}</p>
+                  <p className="font-semibold">{company.legalName}</p>
+                  <p>
+                    {company.street}, {company.city}, {company.country}
+                  </p>
+                  <p>{company.phones}</p>
+                  <p>{company.email}</p>
+                </div>
+                <div className="space-y-2 rounded-md border border-foreground/60 p-3">
+                  {fixedCustomer ? (
+                    <>
+                      <p className="text-xs text-muted-foreground">Customer</p>
+                      <p className="font-semibold">{fixedCustomer.name}</p>
+                    </>
+                  ) : (
+                    <FormField
+                      control={form.control}
+                      name="customerId"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="text-xs font-normal text-muted-foreground">
+                            Customer
+                            <RequiredMark />
+                          </FormLabel>
+                          <FormControl>
+                            <CustomerPicker
+                              ref={field.ref}
+                              value={field.value}
+                              onChange={field.onChange}
+                              className={cn(fillable, customer && "h-auto py-1.5 font-semibold", next === "Customer" && "ring-3 ring-primary/30")}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+                  <CustomerContact customer={customer} />
+                  {!fixedCustomer && (
+                    <p className="text-xs text-muted-foreground">
+                      {job.isNonGp ? "Bought elsewhere: pick the customer who pays, or create them first." : "Who pays: the item's owner by default."}
+                    </p>
+                  )}
+                  {job.typedCustomer && (
+                    <div className="border-t pt-2 leading-relaxed">
+                      <p className="text-xs text-muted-foreground">On the repair received note</p>
+                      <p className="font-medium">{job.typedCustomer.name}</p>
+                      {job.typedCustomer.phone && <p className="tabular-nums">{job.typedCustomer.phone}</p>}
+                    </div>
+                  )}
+                </div>
               </div>
-            )}
-          </FormSection>
-          <FormSection title="Payment" description={free ? "It is free, so there is nothing to pay." : "It is invoiced once paid."} icon={BanknoteIcon} tone="teal">
-            <FormField
-              control={form.control}
-              name="paymentMethod"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>
-                    Payment method
-                    {!free && <RequiredMark />}
-                  </FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <FormControl>
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Choose how it was paid" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {(agreed?.paymentMethods ?? paymentMethods).map((method) => (
-                        <SelectItem key={method} value={method}>
-                          {paymentMethodLabels[method]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            {detailsLabel && (
-              <FormField
-                control={form.control}
-                name="paymentDetails"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{detailsLabel}</FormLabel>
-                    <FormControl>
-                      <Input placeholder={paymentMethod === "cheque" ? "e.g. 123456 - ABC Bank" : "e.g. ABC Bank"} {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            )}
-            <FormField
-              control={form.control}
-              name="dueDate"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>
-                    Due date
-                    <RequiredMark />
-                  </FormLabel>
-                  <FormControl>
-                    <Input type="date" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="notes"
-              render={({ field }) => (
-                <FormItem className="sm:col-span-2 lg:col-span-3">
-                  <FormLabel>Notes</FormLabel>
-                  <FormControl>
-                    <Input placeholder="e.g. Customer collects on Friday (internal, not printed)" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </FormSection>
-          <section className="space-y-4 p-5">
-            <div className="flex items-start gap-3">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-chart-3/18 text-chart-3">
-                <PackageIcon className="size-4" />
-              </span>
+              <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                <SheetRow label="Date of Delivery" required boxed>
+                  <FormField
+                    control={form.control}
+                    name="dueDate"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormControl>
+                          <Input type="date" aria-label="Date of Delivery" className={fillable} {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </SheetRow>
+                <SheetRow label="Place of Supply" boxed>
+                  {company.placeOfSupply}
+                </SheetRow>
+              </div>
+              <div className="space-y-3 rounded-md border border-foreground/60 p-3">
+                <p className="font-medium">Additional Information</p>
+                <div className="grid items-start gap-x-10 gap-y-2 sm:grid-cols-2">
+                  <SheetRow label="Customer Code">
+                    <span className={cn(!customer && "text-muted-foreground")}>{customer?.code ?? fixedCustomer?.code ?? "—"}</span>
+                  </SheetRow>
+                  <SheetRow label="Invoice Type">Repair</SheetRow>
+                  <SheetRow label="Repair Ref.">{job.repairNumber}</SheetRow>
+                  <SheetRow label="RRN Ref.">{job.repairReceivedNoteNumber}</SheetRow>
+                  {/* The payment details sit right under the method they belong to. */}
+                  <div className="space-y-2">
+                    <SheetRow label="Mode of Payment" required={!free}>
+                      <FormField
+                        control={form.control}
+                        name="paymentMethod"
+                        render={({ field }) => (
+                          <FormItem>
+                            <Select value={field.value} onValueChange={field.onChange}>
+                              <FormControl>
+                                <SelectTrigger
+                                  ref={field.ref}
+                                  aria-label="Mode of Payment"
+                                  className={cn(fillable, "w-full", next === "Payment method" && "ring-3 ring-primary/30")}
+                                >
+                                  <SelectValue placeholder="Choose how it was paid" />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                {(agreed?.paymentMethods ?? paymentMethods).map((method) => (
+                                  <SelectItem key={method} value={method}>
+                                    {paymentMethodLabels[method]}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </SheetRow>
+                    {detailsLabel && (
+                      <SheetRow label={detailsLabel}>
+                        <FormField
+                          control={form.control}
+                          name="paymentDetails"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormControl>
+                                <Input
+                                  aria-label={detailsLabel}
+                                  className={fillable}
+                                  placeholder={paymentMethod === "cheque" ? "e.g. 123456 - ABC Bank" : "e.g. ABC Bank"}
+                                  {...field}
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </SheetRow>
+                    )}
+                  </div>
+                  {free && <p className="text-xs text-muted-foreground">It is free, so there is nothing to pay.</p>}
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <Table className="min-w-[32rem]">
+                  <TableHeader className="bg-muted/50">
+                    <TableRow>
+                      <TableHead className="w-10 text-center">#</TableHead>
+                      <TableHead>Item repaired</TableHead>
+                      <TableHead>Serial number</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {job.items.map((item, index) => (
+                      <TableRow key={index}>
+                        <TableCell className="text-center text-muted-foreground">{index + 1}</TableCell>
+                        <TableCell className="whitespace-normal">{item.model}</TableCell>
+                        <TableCell className="font-mono">{item.serialNumber ?? "N/A"}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
               <div>
-                <h2 className="font-medium">Charges</h2>
-                <p className="text-xs text-muted-foreground">
-                  The repair&apos;s spare parts and its service charge, without VAT.{" "}
+                <p className="mb-1 font-semibold">Spare parts and service charge</p>
+                <p className="mb-3 text-xs text-muted-foreground">
+                  Prices are without VAT.{" "}
                   {agreed
                     ? `As agreed on quotation ${agreed.quotationNumber}.`
                     : mayChangePrices
                       ? "Enter 0 for what the customer doesn't pay (e.g. under warranty)."
                       : "Each part at its product's price and the repair's charge: only someone allowed to change prices can change them."}
                 </p>
+                <div className="overflow-x-auto">
+                  <Table className="min-w-[48rem]">
+                    <TableHeader className="bg-muted/50">
+                      <TableRow>
+                        <TableHead className="w-10 text-center">#</TableHead>
+                        <TableHead>Item description</TableHead>
+                        <TableHead className="text-center">Image</TableHead>
+                        <TableHead className="text-right">Qty</TableHead>
+                        <TableHead className="text-right">Unit price</TableHead>
+                        <TableHead className="text-right">VAT ({vatRate}%)</TableHead>
+                        <TableHead className="text-right">Amount</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {initial.lines.map((line, index) => (
+                        <TableRow key={line.productId} className="align-top [&>td]:py-3">
+                          <TableCell className="pt-5 text-center text-muted-foreground">{index + 1}</TableCell>
+                          <TableCell className="max-w-72 whitespace-normal">
+                            <p className="font-medium">{line.title}</p>
+                            <p className="font-mono text-xs text-muted-foreground">{line.sku}</p>
+                          </TableCell>
+                          <TableCell>
+                            <span className="flex justify-center">
+                              <ProductThumbnail src={productsById.get(line.productId)?.imageUrl ?? null} alt={line.title} />
+                            </span>
+                          </TableCell>
+                          <TableCell className="pt-5 text-right tabular-nums">{line.quantity}</TableCell>
+                          <TableCell>
+                            <PriceField control={form.control} name={`lines.${index}.unitPrice`} label={`Unit price of ${line.sku}`} locked={!mayChangePrices} />
+                          </TableCell>
+                          <TableCell className="pt-5 text-right tabular-nums">{format.money(amounts.parts[index]?.tax ?? 0)}</TableCell>
+                          <TableCell className="pt-5 text-right font-medium tabular-nums">{format.money(amounts.parts[index]?.total ?? 0)}</TableCell>
+                        </TableRow>
+                      ))}
+                      <TableRow className="align-top [&>td]:py-3">
+                        <TableCell className="pt-5 text-center text-muted-foreground">{initial.lines.length + 1}</TableCell>
+                        <TableCell className="pt-5 font-medium">
+                          Service charge
+                          <RequiredMark />
+                        </TableCell>
+                        <TableCell />
+                        <TableCell className="pt-5 text-right tabular-nums">1</TableCell>
+                        <TableCell>
+                          <PriceField control={form.control} name="serviceCharge" label="Service charge" locked={!mayChangePrices} />
+                        </TableCell>
+                        <TableCell className="pt-5 text-right tabular-nums">{format.money(amounts.service.tax)}</TableCell>
+                        <TableCell className="pt-5 text-right font-medium tabular-nums">{format.money(amounts.service.total)}</TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </div>
+                <dl className="mt-4 ml-auto grid w-full max-w-xs grid-cols-[1fr_auto] gap-x-8 gap-y-1.5 text-right text-sm">
+                  {totals.map(([label, value]) => (
+                    <div key={label} className="contents">
+                      <dt className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{label}</dt>
+                      <dd className="tabular-nums">{format.money(value)}</dd>
+                    </div>
+                  ))}
+                  <dt className="border-t pt-2 font-semibold uppercase">Total</dt>
+                  <dd className="border-t pt-2 font-semibold tabular-nums">{format.money(figures.total)}</dd>
+                </dl>
               </div>
+              <FormField
+                control={form.control}
+                name="notes"
+                render={({ field }) => (
+                  <FormItem className="border-t pt-6">
+                    <FormLabel>Notes</FormLabel>
+                    <FormControl>
+                      <Input className={fillable} placeholder="Only the team sees these" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
             </div>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Item</TableHead>
-                  <TableHead className="text-right">Quantity</TableHead>
-                  <TableHead>Unit price</TableHead>
-                  <TableHead className="text-right">VAT ({vatRate}%)</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {initial.lines.map((line, index) => (
-                  <TableRow key={line.productId}>
-                    <TableCell className="max-w-72 align-top whitespace-normal">
-                      <span className="block font-medium">{line.sku}</span>
-                      <span className="block text-sm">{line.title}</span>
-                    </TableCell>
-                    <TableCell className="text-right align-top tabular-nums">{line.quantity}</TableCell>
-                    <TableCell className="align-top">
-                      <FormField
-                        control={form.control}
-                        name={`lines.${index}.unitPrice`}
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormControl>
-                              <Input className="w-36" inputMode="decimal" aria-label={`Unit price of ${line.sku}`} disabled={!mayChangePrices} {...field} />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    </TableCell>
-                    <TableCell className="text-right align-top tabular-nums">{format.money(amounts.parts[index]?.tax ?? 0)}</TableCell>
-                    <TableCell className="text-right align-top tabular-nums">{format.money(amounts.parts[index]?.total ?? 0)}</TableCell>
-                  </TableRow>
-                ))}
-                <TableRow>
-                  <TableCell className="align-top font-medium">
-                    Service charge
-                    <RequiredMark />
-                  </TableCell>
-                  <TableCell />
-                  <TableCell className="align-top">
-                    <FormField
-                      control={form.control}
-                      name="serviceCharge"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormControl>
-                            <Input className="w-36" inputMode="decimal" aria-label="Service charge" disabled={!mayChangePrices} {...field} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </TableCell>
-                  <TableCell className="text-right align-top tabular-nums">{format.money(amounts.service.tax)}</TableCell>
-                  <TableCell className="text-right align-top tabular-nums">{format.money(amounts.service.total)}</TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-            <dl className="ml-auto w-full max-w-xs space-y-1 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-muted-foreground">Subtotal</dt>
-                <dd className="tabular-nums">{format.money(totals.subtotal)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-muted-foreground">VAT ({vatRate}%)</dt>
-                <dd className="tabular-nums">{format.money(totals.tax)}</dd>
-              </div>
-              <div className="flex justify-between border-t pt-1 font-semibold">
-                <dt>Total</dt>
-                <dd className="tabular-nums">{format.money(totals.total)}</dd>
-              </div>
-            </dl>
-          </section>
-        </Card>
+          </Card>
+        </div>
+        {/* Also in the top bar: here it's where someone filling the form from top to bottom ends up. */}
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {hasErrors && <p className="text-sm text-destructive">Fill in the fields marked in red above.</p>}
+          <Button type="submit" variant="positive" size="lg" disabled={saveDisabled}>
+            <SaveIcon />
+            {pending ? "Saving…" : submitLabel === "Create" ? "Create invoice" : submitLabel}
+          </Button>
+        </div>
       </form>
     </Form>
+  )
+}
+
+// A price without VAT: typed by someone allowed to change it, shown as it is to the others.
+function PriceField({
+  control,
+  name,
+  label,
+  locked,
+}: {
+  control: Control<RepairInvoiceValues>
+  name: "serviceCharge" | `lines.${number}.unitPrice`
+  label: string
+  locked: boolean
+}) {
+  const format = useFormat()
+
+  return (
+    <FormField
+      control={control}
+      name={name}
+      render={({ field }) =>
+        locked ? (
+          <p className="text-right tabular-nums">{format.money(Number(field.value))}</p>
+        ) : (
+          <FormItem className="ml-auto w-36">
+            <FormControl>
+              <Input
+                className={cn(fillable, "text-right")}
+                inputMode="decimal"
+                placeholder="0.00"
+                aria-label={label}
+                {...field}
+                // The form keeps the plain amount; the box shows it with commas.
+                value={withCommas(field.value)}
+                onChange={(event) => field.onChange(plainAmount(event.target.value))}
+                onFocus={(event) => event.currentTarget.select()}
+              />
+            </FormControl>
+            <FormMessage />
+          </FormItem>
+        )
+      }
+    />
+  )
+}
+
+// One "Label: value" line of the sheet, as the PDF prints them. boxed: in its own bordered cell, as the PDF's top rows.
+function SheetRow({ label, required, boxed, children }: { label: string; required?: boolean; boxed?: boolean; children: ReactNode }) {
+  return (
+    <div className={cn("grid grid-cols-[9rem_1fr] items-center gap-3", boxed && "rounded-md border border-foreground/60 p-3 py-2")}>
+      <span className="text-muted-foreground">
+        {label}
+        {required && <RequiredMark />}
+      </span>
+      <div className="min-w-0">{children}</div>
+    </div>
+  )
+}
+
+// The chosen customer's warning and contact details, under the name or the picker.
+function CustomerContact({ customer }: { customer: CustomerRow | undefined }) {
+  if (!customer) return null
+
+  const address = [customer.houseNumber, customer.street, customer.city, customer.district].filter(Boolean).join(", ")
+
+  return (
+    <div className="space-y-0.5 leading-relaxed">
+      {customer.isCommissioned && (
+        <p className="flex items-center gap-1.5 font-medium text-destructive">
+          <TriangleAlertIcon className="size-4" />
+          Commissioned customer
+        </p>
+      )}
+      <p>{address || <span className="text-muted-foreground">No address</span>}</p>
+      <p>{customer.phones.join(" / ") || <span className="text-muted-foreground">No phone</span>}</p>
+      {customer.email && <p>{customer.email}</p>}
+    </div>
   )
 }

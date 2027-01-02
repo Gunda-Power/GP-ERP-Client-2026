@@ -21,7 +21,8 @@ import {
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import { countryName } from "@/app/countries"
-import { useCustomer, useDeleteCustomer, useUpdateCustomer } from "./api"
+import { customerFileUrl, useCustomer, useDeleteCustomer, useUpdateCustomer } from "./api"
+import type { CustomerFile } from "./types"
 
 const typeLabels = { B2B: "Business (B2B)", B2C: "Person (B2C)" }
 // The frosted look of the header buttons over the scene band.
@@ -75,6 +76,17 @@ export function CustomerPage() {
         ))}
       </span>
     )
+
+  const fileLink = (file: CustomerFile) => (
+    <a
+      href={customerFileUrl(customer.id, file.id)}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="break-all text-primary hover:underline"
+    >
+      {file.fileName}
+    </a>
+  )
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -192,9 +204,21 @@ export function CustomerPage() {
               {customer.pvNumber}
             </DetailRow>
             <DetailRow label="SLSEA number" copy={customer.seaRegistrationNumber}>
-              {customer.seaRegistrationNumber}
+              {customer.seaRegistrationNumber ?? (customer.type === "B2B" && "Non-Registered")}
             </DetailRow>
+            {customer.seaRegistrationCertificate && (
+              <DetailRow label="SLSEA certificate">{fileLink(customer.seaRegistrationCertificate)}</DetailRow>
+            )}
           </DetailSection>
+          {customer.documents && customer.documents.length > 0 && (
+            <DetailSection title="Documents">
+              {customer.documents.map((document) => (
+                <DetailRow key={document.id} label={document.type}>
+                  {fileLink(document)}
+                </DetailRow>
+              ))}
+            </DetailSection>
+          )}
           {customer.birthdays.length > 0 && (
             <DetailSection title="Birthdays">
               {customer.birthdays.map((birthday) => (

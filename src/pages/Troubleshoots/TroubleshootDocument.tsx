@@ -1,7 +1,9 @@
-import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer"
+import { Document, Font, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer"
 import { localDay, type Troubleshoot } from "./types"
 
-// The troubleshooting procedures form (TS form) sent to the manufacturer: the old system's trsfPDF.js. Each value is
+Font.register({ family: "Calibri", src: "/fonts/calibri-bold.ttf" })
+
+// The troubleshooting procedures form (TS form) sent to the manufacturer, an exact copy of the old system's trsfPDF.js. Each value is
 // printed over the blank form's picture (public/after-sales/ts-form-*.png, A4 at twice the size) where its box is, so
 // the positions below are points on an A4 page, measured against that picture.
 // Everything sits in one full-page view, like the old system: the picture placed straight on the page is pushed onto
@@ -19,16 +21,16 @@ export function TroubleshootDocument({ troubleshoot: ts }: { troubleshoot: Troub
           <At top={123} left={183}>{ts.installationDate}</At>
           <At top={123} left={280} width={110} center>{ts.installerName}</At>
           <At top={123} left={427} width={130}>{ts.distributorName}</At>
-          <At top={167} left={30} width={120}>{ts.model}</At>
+          <At top={167} left={30}>{ts.model}</At>
           <At top={167} left={160}>{ts.serialNumber}</At>
-          <At top={167} left={295}>{ts.oldInvoiceNumber ?? (ts.isNonGp ? "Non-GP" : "")}</At>
-          <At top={167} left={420} width={150} center>{ts.errorDisplay ?? ts.errorCode}</At>
+          <At top={167} left={295}>{ts.oldInvoiceNumber}</At>
+          <At top={167} left={470}>{ts.errorDisplay ?? ts.errorCode}</At>
           <At top={204} left={60}>{ts.country}</At>
           <At top={204} left={190}>{ts.city}</At>
           <At top={204} left={320}>{ts.softwareVersion}</At>
           <At top={204} left={465}>{ts.gridStandard}</At>
           <At top={240} left={149}>{ts.errorCode}</At>
-          <At top={240} left={405} width={165}>{ts.errorMessage}</At>
+          <At top={240} left={405}>{ts.errorMessage}</At>
           {ts.ledPower && <Tick top={253} left={240} />}
           {ts.ledOperation && <Tick top={271} left={240} />}
           {ts.ledAlarm && <Tick top={290} left={240} />}
@@ -47,17 +49,17 @@ export function TroubleshootDocument({ troubleshoot: ts }: { troubleshoot: Troub
           <At top={397} left={235}>{ts.pvVoltageDc2}</At>
           <At top={414} left={235}>{ts.pvVoltageDc3}</At>
           <At top={432} left={235}>{ts.pvVoltageDc4}</At>
-          {/* The form has no battery box: printed in the empty space under the table, only when measured. */}
-          {(ts.batteryVoltage || cells.length > 0) && (
+          {/* The form has no battery box: printed in the empty space under the table, only with a battery voltage. */}
+          {ts.batteryVoltage && (
             <View style={styles.battery}>
               <View style={styles.batteryRow}>
                 <Text style={styles.batteryTitle}>Battery Voltage:</Text>
                 <View style={styles.batteryBox}>
-                  <Text style={styles.value}>{ts.batteryVoltage ?? ""}</Text>
+                  <Text style={[styles.value, { fontSize: 12 }]}>{ts.batteryVoltage}</Text>
                 </View>
               </View>
               {cells.length > 0 && (
-                <View>
+                <View style={{ marginTop: 2 }}>
                   <Text style={[styles.batteryTitle, { marginBottom: 8 }]}>Faulty Cell Voltages</Text>
                   <View style={styles.cells}>
                     {cells.map((cell, index) => (
@@ -118,17 +120,17 @@ const BLUE = "#3366CC"
 const styles = StyleSheet.create({
   page: { backgroundColor: "white" },
   sheet: { position: "relative", width: "100%", height: "100%" },
-  background: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" },
+  background: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%", objectFit: "cover" },
   number: { position: "absolute", fontSize: 10, color: "#000000" },
   // Filled-in values are blue, like ink on the paper form.
   value: { fontSize: 9, color: BLUE },
   battery: { position: "absolute", top: 565, left: 40, width: 530 },
   batteryRow: { flexDirection: "row", alignItems: "center", marginBottom: 14 },
-  batteryTitle: { fontSize: 12, fontFamily: "Helvetica-Bold", color: "#000000", marginRight: 8 },
+  batteryTitle: { fontSize: 12, fontFamily: "Calibri", color: "#000000", marginRight: 8 },
   batteryBox: { borderWidth: 1, borderColor: "#000000", width: 100, height: 20, paddingHorizontal: 6, justifyContent: "center" },
-  cells: { flexDirection: "row", flexWrap: "wrap" },
+  cells: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end" },
   cell: { width: "16%", flexDirection: "row", alignItems: "center", marginBottom: 8, paddingRight: 4 },
-  cellLabel: { fontSize: 9, fontFamily: "Helvetica-Bold", color: "#000000", marginRight: 3 },
+  cellLabel: { fontSize: 9, fontFamily: "Calibri", color: "#000000", marginRight: 3 },
   cellBox: { borderWidth: 1, borderColor: "#000000", width: 36, height: 14, paddingHorizontal: 2, justifyContent: "center", alignItems: "center" },
   comments: { position: "absolute", top: 75, left: 40, width: 530, fontSize: 11, color: BLUE },
 })

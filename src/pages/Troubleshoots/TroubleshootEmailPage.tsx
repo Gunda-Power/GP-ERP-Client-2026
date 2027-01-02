@@ -1,20 +1,30 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { MailIcon, PaperclipIcon, SendIcon, TriangleAlertIcon } from "lucide-react"
+import { PaperclipIcon, SendIcon, TriangleAlertIcon } from "lucide-react"
 import { useForm } from "react-hook-form"
 import { useNavigate, useParams } from "react-router-dom"
 import { z } from "zod"
 import { useCan } from "@/app/auth"
-import { FormSection, RequiredMark } from "@/components/FormSection"
+import { RequiredMark } from "@/components/FormSection"
 import { PageLoader } from "@/components/PageLoader"
 import { QueryError } from "@/components/StatusView"
 import { TopBarActions } from "@/components/TopBarActions"
 import { BackButton, TopBarButton } from "@/components/TopBarButton"
+import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { cn } from "@/lib/utils"
+import { fillable } from "@/pages/MoneyDocuments/lineForm"
 import { useEmailDraft, useSendEmail, useTroubleshoot } from "./api"
 import { allows, isEmail, splitEmails, type EmailDraft, type Troubleshoot } from "./types"
+
+const backCardClass = "absolute inset-x-0 top-0 h-14 overflow-hidden rounded-2xl shadow-md shadow-primary/20"
+const backCardFadeClass = "h-full bg-linear-to-r from-transparent via-card/35 to-card/70"
+const glassCardClass =
+  "relative gap-0 overflow-hidden border-white/60 bg-card/75 py-0 shadow-2xl shadow-primary/15 inset-shadow-sm inset-shadow-white/70 backdrop-blur-xl dark:border-white/10 dark:bg-card/70 dark:shadow-black/40 dark:inset-shadow-white/10"
+const glassEdgeClass =
+  "pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-primary/60 to-transparent"
 
 // What the server takes (sendEmailBody in troubleshoots.schema.ts).
 const MAX_CC = 30
@@ -95,6 +105,10 @@ function EmailForm({ troubleshoot, draft, back }: EmailFormProps) {
     defaultValues: { to: draft.to ?? "", cc: draft.cc.join("\n"), subject: draft.subject, body: draft.body },
   })
 
+  const hasErrors = Object.keys(form.formState.errors).length > 0
+
+  const sendDisabled = send.isPending || !draft.configured
+
   const submit = (values: EmailValues) =>
     send.mutate(
       { id: troubleshoot.id, to: values.to.toLowerCase(), cc: splitEmails(values.cc), subject: values.subject, body: values.body },
@@ -111,10 +125,10 @@ function EmailForm({ troubleshoot, draft, back }: EmailFormProps) {
           form="troubleshoot-email-form"
           icon={SendIcon}
           label={send.isPending ? "Sending…" : "Send email"}
-          disabled={send.isPending || !draft.configured}
+          disabled={sendDisabled}
         />
       </TopBarActions>
-      <form id="troubleshoot-email-form" onSubmit={form.handleSubmit(submit)} className="mx-auto max-w-6xl space-y-4">
+      <form id="troubleshoot-email-form" onSubmit={form.handleSubmit(submit)} className="mx-auto max-w-4xl space-y-5">
         <h1 className="text-2xl font-semibold tracking-tight">Replacement email for {troubleshoot.troubleshootNumber}</h1>
         {!draft.configured && (
           <div role="alert" className="flex gap-3 rounded-lg border border-chart-3/40 bg-chart-3/10 p-4 text-sm">
@@ -130,81 +144,106 @@ function EmailForm({ troubleshoot, draft, back }: EmailFormProps) {
             Already sent to {troubleshoot.emailTo}. Sending it again doesn't change the claim; every one sent is in its history.
           </p>
         )}
-        <Card className="gap-0 divide-y py-0 shadow-card">
-          <FormSection title="Recipients" description="The customer, and the people copied: Admin → Company settings' after-sales list and the sales manager." icon={MailIcon} tone="blue">
-            <FormItem>
-              <FormLabel>From</FormLabel>
-              <p className="flex h-9 items-center text-sm">{draft.from}</p>
-            </FormItem>
-            <FormField
-              control={form.control}
-              name="to"
-              render={({ field }) => (
-                <FormItem className="lg:col-span-2">
-                  <FormLabel>
-                    To
-                    <RequiredMark />
-                  </FormLabel>
-                  <FormControl>
-                    <Input inputMode="email" placeholder="e.g. customer@example.com" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="cc"
-              render={({ field }) => (
-                <FormItem className="sm:col-span-2 lg:col-span-3">
-                  <FormLabel>Copy to</FormLabel>
-                  <FormControl>
-                    <Textarea rows={3} inputMode="email" placeholder="One address per line" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </FormSection>
-          <FormSection title="Message" description="Plain text: a blank line starts a new paragraph. The After Sales signature is added when it is sent." icon={SendIcon} tone="violet">
-            <FormField
-              control={form.control}
-              name="subject"
-              render={({ field }) => (
-                <FormItem className="sm:col-span-2 lg:col-span-3">
-                  <FormLabel>
-                    Subject
-                    <RequiredMark />
-                  </FormLabel>
-                  <FormControl>
-                    <Input {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="body"
-              render={({ field }) => (
-                <FormItem className="sm:col-span-2 lg:col-span-3">
-                  <FormLabel>
-                    Message
-                    <RequiredMark />
-                  </FormLabel>
-                  <FormControl>
-                    <Textarea rows={18} {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <p className="flex items-center gap-2 text-sm text-muted-foreground sm:col-span-2 lg:col-span-3">
-              <PaperclipIcon className="size-4" />
-              Attached: {draft.attachmentName}
-            </p>
-          </FormSection>
-        </Card>
+        <div className="relative pt-3">
+          <div aria-hidden className={cn(backCardClass, "bg-primary")}>
+            <div className={backCardFadeClass} />
+          </div>
+          <Card className={glassCardClass}>
+            <div className={glassEdgeClass} />
+            <div className="flex flex-col gap-4 p-5 text-sm sm:p-8">
+              <div className="grid gap-x-4 gap-y-1 sm:grid-cols-[6rem_1fr]">
+                <p className="text-muted-foreground">From</p>
+                <p>{draft.from}</p>
+              </div>
+              <FormField
+                control={form.control}
+                name="to"
+                render={({ field }) => (
+                  <FormItem className="grid items-start gap-x-4 gap-y-2 sm:grid-cols-[6rem_1fr]">
+                    <FormLabel className="gap-0.5 font-normal text-muted-foreground sm:pt-2.5">
+                      To
+                      <RequiredMark />
+                    </FormLabel>
+                    <div className="space-y-1.5">
+                      <FormControl>
+                        <Input className={fillable} inputMode="email" placeholder="e.g. customer@example.com" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </div>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="cc"
+                render={({ field }) => (
+                  <FormItem className="grid items-start gap-x-4 gap-y-2 sm:grid-cols-[6rem_1fr]">
+                    <FormLabel className="gap-0.5 font-normal text-muted-foreground sm:pt-2.5">
+                      Copy to
+                    </FormLabel>
+                    <div className="space-y-1.5">
+                      <FormControl>
+                        <Textarea className={fillable} rows={3} inputMode="email" placeholder="One address per line" {...field} />
+                      </FormControl>
+                      <p className="text-xs text-muted-foreground">Filled in from Admin → Company settings&apos; after-sales list and the sales manager.</p>
+                      <FormMessage />
+                    </div>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="subject"
+                render={({ field }) => (
+                  <FormItem className="grid items-start gap-x-4 gap-y-2 sm:grid-cols-[6rem_1fr]">
+                    <FormLabel className="gap-0.5 font-normal text-muted-foreground sm:pt-2.5">
+                      Subject
+                      <RequiredMark />
+                    </FormLabel>
+                    <div className="space-y-1.5">
+                      <FormControl>
+                        <Input className={cn(fillable, "font-medium")} {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </div>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="body"
+                render={({ field }) => (
+                  <FormItem className="border-t pt-5">
+                    <FormLabel className="font-semibold">
+                      Message
+                      <RequiredMark />
+                    </FormLabel>
+                    <FormControl>
+                      <Textarea className={cn(fillable, "leading-relaxed")} rows={18} {...field} />
+                    </FormControl>
+                    <p className="text-xs text-muted-foreground">
+                      Plain text: a blank line starts a new paragraph. The After Sales signature is added when it is sent.
+                    </p>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <p className="flex items-center gap-2 rounded-lg border px-3 py-2.5">
+                <PaperclipIcon className="size-4 shrink-0 text-muted-foreground" />
+                <span className="text-muted-foreground">Attached:</span>
+                {draft.attachmentName}
+              </p>
+            </div>
+          </Card>
+        </div>
+        {/* Also in the top bar: here it's where someone reading the email from top to bottom ends up. */}
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {hasErrors && <p className="text-sm text-destructive">Fill in the fields marked in red above.</p>}
+          <Button type="submit" variant="positive" size="lg" disabled={sendDisabled}>
+            <SendIcon />
+            {send.isPending ? "Sending…" : "Send email"}
+          </Button>
+        </div>
       </form>
     </Form>
   )

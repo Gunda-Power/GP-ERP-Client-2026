@@ -29,6 +29,8 @@ const profileSchema = z.object({
     .max(100, "Use at most 100 characters")
     .regex(/^[\p{L} ]+$/u, "Name can only contain letters"),
   email: z.email("Enter a valid email address"),
+  // Blank is saved as none.
+  phone: z.string().trim().max(50, "Use at most 50 characters"),
   // Blank keeps the current password.
   password: z.union([
     z.literal(""),
@@ -69,7 +71,7 @@ export function EditUserPage() {
 }
 
 // Mounts only once the user has loaded, so the form starts with their saved values. Users in the signed-in user's
-// branch can be fully edited; the signed-in user can change only their own name, email and password; anyone else is
+// branch can be fully edited; the signed-in user can change only their own name, email, phone and password; anyone else is
 // read-only (the server enforces the same).
 function ProfileForm({ user, roles, branches }: { user: User; roles: Role[]; branches: Branch[] }) {
   const { data: me } = useMe()
@@ -86,6 +88,7 @@ function ProfileForm({ user, roles, branches }: { user: User; roles: Role[]; bra
     defaultValues: {
       name: user.name,
       email: user.email,
+      phone: user.phone ?? "",
       password: "",
       roleId: user.roleId,
       branchId: String(user.branchId),
@@ -96,7 +99,7 @@ function ProfileForm({ user, roles, branches }: { user: User; roles: Role[]; bra
   const onSubmit = ({ password, status, roleId, branchId, ...values }: ProfileValues) => {
     const access = isSelf ? {} : { roleId, branchId: Number(branchId), isDeleted: status !== "active" }
     updateUser.mutate(
-      { id: user.id, ...values, ...access, password: password || undefined },
+      { id: user.id, ...values, phone: values.phone || null, ...access, password: password || undefined },
       { onSuccess: () => form.reset({ ...values, roleId, branchId, status, password: "" }) },
     )
   }
@@ -144,6 +147,20 @@ function ProfileForm({ user, roles, branches }: { user: User; roles: Role[]; bra
                     <FormControl>
                       <Input type="email" placeholder="jane@example.com" {...field} />
                     </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="phone"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Phone</FormLabel>
+                    <FormControl>
+                      <Input type="tel" inputMode="tel" placeholder="0771 234 567" {...field} />
+                    </FormControl>
+                    <FormDescription>Optional. Printed on repair documents when they are the technician.</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}

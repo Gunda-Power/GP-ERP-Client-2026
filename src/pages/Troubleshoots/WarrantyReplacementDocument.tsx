@@ -22,12 +22,12 @@ export function WarrantyReplacementDocument({ troubleshoot: ts, contact }: Warra
       <Page size={PAGE} style={styles.page}>
         <View style={styles.sheet}>
           <Image src="/after-sales/warranty-form-1.png" style={styles.background} />
-          <At top={180} left={1040}>{localDay(ts.reportedAt)}</At>
+          <Text style={[styles.value, { top: 180, right: 80, fontSize: 16 }]}>{localDay(ts.reportedAt)}</Text>
           <At top={303} left={285}>{ts.installerName}</At>
           <At top={303} left={630}>{ts.country}</At>
           <At top={303} left={905}>{ts.city}</At>
-          <At top={330} left={330}>{ts.oldInvoiceNumber && `Sold by ${company.name} – Invoice No – ${ts.oldInvoiceNumber}`}</At>
-          <At top={403} left={275} small>{ts.model}</At>
+          <At top={330} left={330}>{ts.oldInvoiceNumber && `Sold by ${company.warrantyFormName} – Invoice No – ${ts.oldInvoiceNumber}`}</At>
+          <At top={403} left={275}>{ts.model}</At>
           <At top={403} left={580}>{ts.serialNumber}</At>
           <At top={403} left={940}>{ts.installationDate}</At>
           {ts.dcInsulationOk === true && <Tick top={432} left={280} />}
@@ -35,7 +35,7 @@ export function WarrantyReplacementDocument({ troubleshoot: ts, contact }: Warra
           <At top={428} left={580}>{ts.softwareVersion}</At>
           <At top={428} left={970}>01</At>
           <At top={505} left={255}>{ts.errorCode}</At>
-          <At top={505} left={655} small>{ts.errorMessage}</At>
+          <At top={505} left={655}>{ts.errorMessage}</At>
           {/* Each LED is ticked On or Off: the form has no "not checked". */}
           <Tick top={527} left={ts.ledPower ? 378 : 475} />
           <Tick top={551} left={ts.ledOperation ? 378 : 475} />
@@ -61,7 +61,7 @@ export function WarrantyReplacementDocument({ troubleshoot: ts, contact }: Warra
         <View style={styles.sheet}>
           <Image src="/after-sales/warranty-form-2.png" style={styles.background} />
           {ts.installerComments.map((comment, index) => (
-            <At key={index} top={118 + index * 22.5} left={254}>
+            <At key={index} top={COMMENT_TOPS[index] ?? 118 + index * 22.5} left={254}>
               {comment}
             </At>
           ))}
@@ -73,6 +73,9 @@ export function WarrantyReplacementDocument({ troubleshoot: ts, contact }: Warra
     </Document>
   )
 }
+
+// The form's comment lines.
+const COMMENT_TOPS = [118, 140, 163, 185, 208]
 
 const PAGE = { width: 1190, height: 920 }
 

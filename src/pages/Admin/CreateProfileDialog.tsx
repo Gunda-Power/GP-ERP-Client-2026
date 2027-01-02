@@ -30,6 +30,8 @@ const profileSchema = z.object({
     .max(100, "Use at most 100 characters")
     .regex(/^[\p{L} ]+$/u, "Name can only contain letters"),
   email: z.email("Enter a valid email address"),
+  // Blank is saved as none.
+  phone: z.string().trim().max(50, "Use at most 50 characters"),
   password: z.string().min(8, "Password must be at least 8 characters").max(200, "Use at most 200 characters"),
   roleId: z.string().min(1, "Select a role"),
   // A select's value is text; sent as a number.
@@ -58,7 +60,7 @@ export function CreateProfileDialog({
   // A new user usually works where the admin does.
   const ownBranch = branches.find((branch) => branch.id === me?.branch.id)
 
-  const defaults = { name: "", email: "", password: "", roleId: "", branchId: ownBranch ? String(ownBranch.id) : "" }
+  const defaults = { name: "", email: "", phone: "", password: "", roleId: "", branchId: ownBranch ? String(ownBranch.id) : "" }
 
   const form = useForm<ProfileValues>({ resolver: zodResolver(profileSchema), defaultValues: defaults })
 
@@ -69,7 +71,7 @@ export function CreateProfileDialog({
   }
 
   const onSubmit = ({ branchId, ...values }: ProfileValues) => {
-    createUser.mutate({ ...values, branchId: Number(branchId) }, {
+    createUser.mutate({ ...values, phone: values.phone || null, branchId: Number(branchId) }, {
       onSuccess: () => {
         onOpenChange(false)
         onCreated?.()
@@ -110,6 +112,20 @@ export function CreateProfileDialog({
                   <FormControl>
                     <Input type="email" placeholder="jane@example.com" {...field} />
                   </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="phone"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Phone</FormLabel>
+                  <FormControl>
+                    <Input type="tel" inputMode="tel" placeholder="0771 234 567" {...field} />
+                  </FormControl>
+                  <FormDescription>Optional. Printed on repair documents when they are the technician.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}

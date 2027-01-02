@@ -3,8 +3,8 @@ import { company } from "@/app/company"
 import type { RepairReceivedNote } from "@/pages/RepairReceivedNotes/types"
 import { repairCustomerName, type Repair } from "./types"
 
-// The printed repair report: the old system's layout (repairPDF.js): the letterhead and the repair's info with the
-// customer box, the item's details, the diagnosis and action, the spare parts, a cancelled box, and places to sign.
+// The printed repair report, an exact copy of the old system's (GP-System-Client/src/components/technicalTeam/repairs/
+// repairPDF.js). Keep the layout, styles and wording as they are there.
 // `note` is the full repair received note, for the customer's address and phones; null when the user may not see it.
 export function RepairDocument({ repair, note }: { repair: Repair; note: RepairReceivedNote | null }) {
   const head = repair.repairReceivedNote
@@ -14,7 +14,7 @@ export function RepairDocument({ repair, note }: { repair: Repair; note: RepairR
         customer.name,
         `Code: ${customer.code}`,
         [customer.houseNumber, customer.street, customer.city, customer.district].filter(Boolean).join(", "),
-        customer.phones.length > 0 ? `Tel: ${customer.phones.join(", ")}` : null,
+        customer.phones.length > 0 ? `Tel: ${customer.phones.join(" / ")}` : null,
         `Email: ${customer.email ?? "N/A"}`,
       ]
     : head.isNonGp
@@ -26,9 +26,12 @@ export function RepairDocument({ repair, note }: { repair: Repair; note: RepairR
     ["Report Date", repair.reportDate.split("-").reverse().join("/")],
     ["RRN No.", head.repairReceivedNoteNumber],
     ["Technician Name", repair.technician.name],
+    ["Technician Phone", repair.technician.phone ?? ""],
+    ["Technician Email", repair.technician.email],
   ]
   const itemRows: [string, string][] = [
-    ["Item of Repair", head.items.map((item) => item.model).join(", ") || "N/A"],
+    ["Item of Repair", head.items.map((item) => item.category).filter(Boolean).join(", ") || "N/A"],
+    ["Product Model", head.items.map((item) => item.model).join(", ") || "N/A"],
     ["Serial Number", head.items.map((item) => item.serialNumber).filter(Boolean).join(", ") || "N/A"],
     ["Old Invoice Number", head.oldInvoiceNumber ?? "N/A"],
   ]
@@ -40,12 +43,16 @@ export function RepairDocument({ repair, note }: { repair: Repair; note: RepairR
           <View style={styles.header}>
             <Image src="/document-logo.png" />
             <View style={styles.companyInfo}>
-              {company.purchasingLetterhead.map((line) => (
+              <Text>{company.street},</Text>
+              <Text>
+                {company.city}, {company.country}
+              </Text>
+              {company.repairLetterhead.map((line) => (
                 <Text key={line}>{line}</Text>
               ))}
             </View>
           </View>
-          <View style={styles.info}>
+          <View>
             <Text style={styles.title}>REPAIR REPORT</Text>
             {infoRows.map(([label, value]) => (
               <View key={label} style={styles.row}>
@@ -54,7 +61,7 @@ export function RepairDocument({ repair, note }: { repair: Repair; note: RepairR
               </View>
             ))}
             <View style={styles.customerSection}>
-              <Text style={styles.sectionHeader}>Customer Details</Text>
+              <Text style={styles.sectionHeader}>Installer Company Details</Text>
               {customerLines.filter(Boolean).map((line, index) => (
                 <Text key={index} style={styles.cell}>
                   {line}
@@ -100,7 +107,7 @@ export function RepairDocument({ repair, note }: { repair: Repair; note: RepairR
                 <Text style={[styles.headerCell, styles.col1]}>#</Text>
                 <Text style={[styles.headerCell, styles.col2]}>SKU</Text>
                 <Text style={[styles.headerCell, styles.col3]}>Product Name</Text>
-                <Text style={[styles.headerCell, styles.col4]}>Serial No.</Text>
+                <Text style={[styles.headerCell, styles.col4]}>Description</Text>
                 <Text style={[styles.headerCell, styles.col5]}>Quantity</Text>
               </View>
               {repair.parts.map((part) => (
@@ -108,7 +115,7 @@ export function RepairDocument({ repair, note }: { repair: Repair; note: RepairR
                   <Text style={[styles.tableCell, styles.col1]}>{part.lineNo}</Text>
                   <Text style={[styles.tableCell, styles.col2]}>{part.product.sku}</Text>
                   <Text style={[styles.tableCell, styles.col3]}>{part.product.title}</Text>
-                  <Text style={[styles.tableCell, styles.col4]}>{part.units.map((unit) => unit.serialNumber).join(", ") || "N/A"}</Text>
+                  <Text style={[styles.tableCell, styles.col4]}>{part.product.description ?? "N/A"}</Text>
                   <Text style={[styles.tableCell, styles.col5]}>{part.quantity}</Text>
                 </View>
               ))}
@@ -153,9 +160,6 @@ const styles = StyleSheet.create({
   companyInfo: {
     marginTop: 10,
   },
-  info: {
-    width: "55%",
-  },
   title: {
     marginBottom: 5,
     fontSize: 15,
@@ -181,6 +185,7 @@ const styles = StyleSheet.create({
     marginLeft: "auto",
   },
   customerSection: {
+    width: "100%",
     borderWidth: 1,
     borderColor: "black",
     borderRadius: 3,
@@ -247,8 +252,8 @@ const styles = StyleSheet.create({
   keyCol: { width: "35%" },
   valueCol: { width: "65%" },
   col1: { width: "5%", textAlign: "center" },
-  col2: { width: "20%", textAlign: "center" },
-  col3: { width: "35%", textAlign: "center" },
+  col2: { width: "25%", textAlign: "center" },
+  col3: { width: "30%", textAlign: "center" },
   col4: { width: "25%", textAlign: "center" },
   col5: { width: "15%", textAlign: "center" },
   cancelled: {
@@ -256,6 +261,7 @@ const styles = StyleSheet.create({
   },
   cancelledText: {
     color: "#cc0000",
+    textDecoration: "none",
   },
   footer: {
     width: "90%",

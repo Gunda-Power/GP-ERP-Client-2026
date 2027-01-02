@@ -47,6 +47,7 @@ export function EditRepairQuotationPage() {
       submitLabel="Save changes"
       back={back}
       pending={updateQuotation.isPending}
+      quotationNumber={saved.quotationNumber}
       isEdit
       partsChanged={saved.partsChanged}
       job={{
@@ -60,6 +61,8 @@ export function EditRepairQuotationPage() {
       initial={{
         customerId: saved.customerId,
         quotationDate: saved.quotationDate,
+        paymentTerms: saved.paymentTerms ?? "",
+        expires: saved.validUntil !== null,
         validUntil: saved.validUntil ?? "",
         notes: saved.notes ?? "",
         terms: saved.terms ?? "",

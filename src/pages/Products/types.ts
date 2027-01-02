@@ -10,6 +10,13 @@ export type TrackingType = "quantity" | "serial"
 export const warrantyLabel = (months: number) =>
   months > 0 && months % 12 === 0 ? `${months / 12} year${months === 12 ? "" : "s"}` : `${months} months`
 
+// As the printed documents word it: 120 → "10 Years", 1 → "1 Month".
+export function printedWarranty(months: number) {
+  const [count, unit] = months % 12 === 0 ? [months / 12, "Year"] : [months, "Month"]
+
+  return `${count} ${unit}${count === 1 ? "" : "s"}`
+}
+
 // On hand in one warehouse; its name from `useWarehouses()` (pages/Admin/api.ts).
 export interface StockOnHand {
   warehouseId: number

@@ -3,26 +3,26 @@ import { company } from "@/app/company"
 import { formatDateTime } from "@/pages/InternalRequisitions/types"
 import type { RepairReceivedNote } from "./types"
 
-// The printed repair received note the customer gets for their item: the old system's layout
-// (repairReceivedNotePdf.js): the letterhead and the note's info with the customer box, one table row per item, the
-// initial observations, the terms and a place to sign.
+// The printed repair received note the customer gets for their item, an exact copy of the old system's
+// (GP-System-Client/src/components/technicalTeam/repairReceivedNote/repairReceivedNotePdf.js). Keep the layout, styles and
+// wording as they are there.
 export function RepairReceivedNoteDocument({ note }: { note: RepairReceivedNote }) {
   const { customer } = note
   const customerLines = customer
     ? [
         customer.name,
         [customer.houseNumber, customer.street, customer.city, customer.district].filter(Boolean).join(", "),
-        customer.phones.join(", "),
+        customer.phones.join(" / "),
         customer.email,
       ]
     : [note.customerName, note.customerAddress, note.customerPhone, note.customerEmail]
-  // Someone other than the customer brought it in.
-  const requesterLines = note.requesterName ? [note.requesterName, note.requesterAddress, note.requesterPhone, note.requesterNote] : []
   const infoRows: [string, string][] = [
-    ["Date Received", formatDateTime(note.receivedAt)],
+    // The day only, "20/12/2026".
+    ["Date Received", formatDateTime(note.receivedAt).split(",")[0]],
     ["RRN No #", note.repairReceivedNoteNumber],
     ["Received By (Technician)", note.receivedBy.name],
-    ...(note.oldInvoiceNumber ? [["Invoice No", note.oldInvoiceNumber] as [string, string]] : []),
+    ["Technician Phone", note.receivedBy.phone ?? ""],
+    ["Technician Email", note.receivedBy.email],
   ]
   const observations = note.initialObservations?.split("\n").filter((line) => line.trim()) ?? []
   return (
@@ -32,12 +32,16 @@ export function RepairReceivedNoteDocument({ note }: { note: RepairReceivedNote 
           <View style={styles.header}>
             <Image src="/document-logo.png" />
             <View style={styles.companyInfo}>
-              {company.purchasingLetterhead.map((line) => (
+              <Text>{company.street},</Text>
+              <Text>
+                {company.city}, {company.country}
+              </Text>
+              {company.repairLetterhead.map((line) => (
                 <Text key={line}>{line}</Text>
               ))}
             </View>
           </View>
-          <View style={styles.info}>
+          <View>
             <Text style={styles.title}>REPAIR RECEIVED NOTE</Text>
             {infoRows.map(([label, value]) => (
               <View key={label} style={styles.row}>
@@ -53,16 +57,6 @@ export function RepairReceivedNoteDocument({ note }: { note: RepairReceivedNote 
                 </Text>
               ))}
             </View>
-            {requesterLines.length > 0 && (
-              <View style={styles.customerSection}>
-                <Text style={styles.sectionHeader}>Brought In By</Text>
-                {requesterLines.filter(Boolean).map((line, index) => (
-                  <Text key={index} style={styles.cell}>
-                    {line}
-                  </Text>
-                ))}
-              </View>
-            )}
           </View>
         </View>
         <View style={styles.table}>
@@ -77,9 +71,9 @@ export function RepairReceivedNoteDocument({ note }: { note: RepairReceivedNote 
           {note.items.map((item) => (
             <View style={styles.tableRow} wrap={false} key={item.id}>
               <Text style={[styles.tableCell, styles.col1]}>{item.lineNo}</Text>
-              <Text style={[styles.tableCell, styles.col2]}>{item.product?.sku ?? "N/A"}</Text>
+              <Text style={[styles.tableCell, styles.col2]}>{item.product?.sku ?? ""}</Text>
               <Text style={[styles.tableCell, styles.col3]}>{item.model}</Text>
-              <Text style={[styles.tableCell, styles.col4]}>{item.category ?? "N/A"}</Text>
+              <Text style={[styles.tableCell, styles.col4]}>{item.category ?? ""}</Text>
               <Text style={[styles.tableCell, styles.col5]}>{item.serialNumber ?? "N/A"}</Text>
               <Text style={[styles.tableCell, styles.col6]}>{item.accessoriesReceived ?? "N/A"}</Text>
             </View>
@@ -127,9 +121,6 @@ const styles = StyleSheet.create({
   companyInfo: {
     marginTop: 10,
   },
-  info: {
-    width: "55%",
-  },
   title: {
     marginBottom: 5,
     fontSize: 15,
@@ -151,10 +142,11 @@ const styles = StyleSheet.create({
     paddingRight: 10,
   },
   cell2: {
-    paddingLeft: 20,
+    paddingLeft: 40,
     marginLeft: "auto",
   },
   customerSection: {
+    width: "100%",
     borderWidth: 1,
     borderColor: "black",
     borderRadius: 3,

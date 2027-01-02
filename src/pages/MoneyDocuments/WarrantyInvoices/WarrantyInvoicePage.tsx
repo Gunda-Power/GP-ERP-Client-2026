@@ -34,7 +34,7 @@ import {
   useUndoWarrantyInvoiceConfirmation,
   useWarrantyInvoice,
 } from "./api"
-import { lineWarrantyWords } from "./types"
+import { collectionMethodLabels, lineWarrantyWords } from "./types"
 
 const backCardClass = "absolute inset-x-0 top-0 h-14 overflow-hidden rounded-2xl shadow-md shadow-primary/20"
 const backCardFadeClass = "h-full bg-linear-to-r from-transparent via-card/35 to-card/70"
@@ -439,6 +439,7 @@ export function WarrantyInvoicePage() {
             </Info>
           )}
           <Info label="Payment details">{invoice.paymentDetails}</Info>
+          <Info label="Collection method">{invoice.collectionMethod && collectionMethodLabels[invoice.collectionMethod]}</Info>
           <Info label="Due date">{format.date(invoice.dueDate)}</Info>
           <Info label="Faulty unit's warranty ends">{claim.faultyWarrantyEndsAt && format.date(claim.faultyWarrantyEndsAt)}</Info>
           <Info label="Faulty unit sold">{claim.oldInvoiceFinalizedAt && format.date(claim.oldInvoiceFinalizedAt)}</Info>

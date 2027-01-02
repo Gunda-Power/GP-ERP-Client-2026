@@ -30,6 +30,7 @@ import {
   statusLabels as invoiceStatusLabels,
   typeLabels,
 } from "@/pages/MoneyDocuments/Invoices/types"
+import { paymentTermsLabel } from "@/pages/MoneyDocuments/Quotations/types"
 import { useSalesOrder } from "./api"
 import { invoiceNote, stageLabels, withStepLabels, type SalesOrder, type SalesOrderInvoice } from "./types"
 
@@ -232,6 +233,7 @@ export function SalesOrderPage() {
               <span className="block font-mono text-xs text-muted-foreground">{order.customer.code}</span>
             </Field>
             <Field label="Sales manager">{order.salesManager.name}</Field>
+            <Field label="Payment terms">{paymentTermsLabel(order.paymentTerms)}</Field>
             <Field label="Delivery location">{order.deliveryLocation}</Field>
           </DetailCard>
           <DetailCard title="Record" icon={FingerprintIcon} tone="violet" single>

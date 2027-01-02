@@ -11,7 +11,7 @@ import { invoiceNumberOf } from "@/pages/MoneyDocuments/Invoices/types"
 import { LineBreakdown } from "@/pages/MoneyDocuments/LineBreakdown"
 import { fromCents, toCents } from "@/pages/MoneyDocuments/preview"
 import { QuotationProgress } from "@/pages/MoneyDocuments/Quotations/QuotationsPage"
-import { isCancelled, type QuotationStatus } from "@/pages/MoneyDocuments/Quotations/types"
+import { isCancelled, paymentTermsLabel, type QuotationStatus } from "@/pages/MoneyDocuments/Quotations/types"
 import type { AfterSalesQuotationDetail, AfterSalesQuotationSummary, QuotedJob } from "./types"
 
 // Same colours as the sales quotation page.
@@ -289,6 +289,7 @@ export function QuotationSheet({ title, quotation, job, invoicesPath, notice }: 
               ))}
             </Info>
           )}
+          <Info label="Payment terms">{paymentTermsLabel(quotation.paymentTerms)}</Info>
           <Info label="Terms">{quotation.terms}</Info>
           <Info label="Notes">{quotation.notes}</Info>
           <Info label="Branch">{branchName}</Info>

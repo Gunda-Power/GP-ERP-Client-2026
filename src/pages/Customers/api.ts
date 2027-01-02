@@ -2,9 +2,17 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { toast } from "sonner"
 import { loadSavedList } from "@/app/browserStore"
 import { mergeRows } from "@/app/liveList"
-import { http } from "@/lib/http"
+import { apiUrl, http } from "@/lib/http"
 import { pick } from "@/lib/utils"
-import { customerRowFields, type Customer, type CustomerRow, type CustomerUpdate, type NewCustomer, type SalesPerson } from "./types"
+import {
+  customerRowFields,
+  type Customer,
+  type CustomerRow,
+  type CustomerUpdate,
+  type NewCustomer,
+  type SalesPerson,
+  type Town,
+} from "./types"
 
 // Every active customer as a list row, so the grid can search, sort and page them in the browser. The copy saved in the
 // browser plus what changed since, or every row in one request (app/browserStore.ts).
@@ -22,13 +30,44 @@ export async function fetchSalesPersons(): Promise<SalesPerson[]> {
   return data
 }
 
+// Downloaded only when asked for: the list is large, and only the city suggestions use it.
+export async function fetchTowns(): Promise<Town[]> {
+  const { default: townsByDistrict } = await import("./sriLankaPlaces.json")
+  return Object.entries(townsByDistrict).flatMap(([district, names]) => names.map((name) => ({ name, district })))
+}
+
+// The server checks the permission and sends the browser on to a short-lived link, so the address itself is no secret.
+export const customerFileUrl = (customerId: string, fileId: string) => apiUrl(`/customers/${customerId}/files/${fileId}`)
+
+// PUTs the file straight to private storage. The customer is then saved with its key.
+async function uploadCustomerFile(file: File) {
+  const { data } = await http.post<{ uploadUrl: string; key: string }>("/customers/file-upload-url", {
+    contentType: file.type,
+    size: file.size,
+  })
+  const response = await fetch(data.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: file }).catch(() => null)
+  if (!response?.ok) throw new Error(`${file.name} could not be uploaded. Please try again`)
+  return { key: data.key, fileName: file.name }
+}
+
+// What the server saves: every new file uploaded and replaced by its key. A failed upload stops the save, so a customer
+// is never saved without a file the user chose.
+async function withUploadedFiles({ seaRegistrationCertificate, documents, ...details }: Partial<NewCustomer>) {
+  const [certificate, savedDocuments] = await Promise.all([
+    seaRegistrationCertificate ? uploadCustomerFile(seaRegistrationCertificate) : seaRegistrationCertificate,
+    documents &&
+      Promise.all(documents.map(async ({ file, ...document }) => (file ? { ...document, file: await uploadCustomerFile(file) } : document))),
+  ])
+  return { ...details, seaRegistrationCertificate: certificate, documents: savedDocuments }
+}
+
 export async function createCustomer(newCustomer: NewCustomer): Promise<Customer> {
-  const { data } = await http.post<Customer>("/customers", newCustomer)
+  const { data } = await http.post<Customer>("/customers", await withUploadedFiles(newCustomer))
   return data
 }
 
 export async function updateCustomer({ id, ...changes }: CustomerUpdate): Promise<Customer> {
-  const { data } = await http.patch<Customer>(`/customers/${id}`, changes)
+  const { data } = await http.patch<Customer>(`/customers/${id}`, await withUploadedFiles(changes))
   return data
 }
 
@@ -67,6 +106,10 @@ export function useCustomer(id: string) {
 // The users the customer form's sales person can be.
 export function useSalesPersons() {
   return useQuery({ queryKey: ["customers", "sales-persons"], queryFn: fetchSalesPersons, staleTime: 30 * 60_000, gcTime: 60 * 60_000 })
+}
+
+export function useTowns(enabled: boolean) {
+  return useQuery({ queryKey: ["towns"], queryFn: fetchTowns, enabled, staleTime: Infinity, gcTime: Infinity })
 }
 
 export function useCreateCustomer() {

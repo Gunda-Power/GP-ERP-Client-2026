@@ -77,6 +77,7 @@ export function EditWarrantyInvoicePage() {
         customerId: saved.customerId,
         paymentMethod: saved.paymentMethod ?? "",
         paymentDetails: saved.paymentDetails ?? "",
+        collectionMethod: saved.collectionMethod ?? "",
         dueDate: saved.dueDate,
         notes: saved.notes ?? "",
         fee: saved.serviceCharge === null ? "" : saved.serviceCharge.toFixed(2),

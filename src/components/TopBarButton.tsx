@@ -151,11 +151,14 @@ export function PdfButtons({
   fileName: givenName,
   document: load,
   name = "PDF",
+  downloadOnly = false,
   disabledReason,
 }: {
   fileName: string
   document: () => Promise<ReactElement<DocumentProps>>
   name?: string
+  // Leaves out the preview button.
+  downloadOnly?: boolean
   // Why the PDF can't be made now (e.g. too many rows for the browser): disables both buttons and shows a "!" with this.
   disabledReason?: string
 }) {
@@ -188,12 +191,14 @@ export function PdfButtons({
 
   return (
     <>
-      <TopBarButton
-        icon={EyeIcon}
-        label={busy === "preview" ? "Preparing…" : `Preview ${name}`}
-        disabled={busy !== null || disabledReason !== undefined}
-        onClick={() => void run("preview")}
-      />
+      {!downloadOnly && (
+        <TopBarButton
+          icon={EyeIcon}
+          label={busy === "preview" ? "Preparing…" : `Preview ${name}`}
+          disabled={busy !== null || disabledReason !== undefined}
+          onClick={() => void run("preview")}
+        />
+      )}
       <TopBarButton
         icon={DownloadIcon}
         label={busy === "download" ? "Preparing…" : `Download ${name}`}

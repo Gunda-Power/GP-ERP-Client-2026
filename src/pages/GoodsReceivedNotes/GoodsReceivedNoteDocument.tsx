@@ -2,45 +2,33 @@ import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/render
 import { company } from "@/app/company"
 import { formatDateTime, supplierAddress, supplierTelephone } from "@/pages/InternalRequisitions/types"
 import { deliverTo } from "@/pages/MoneyDocuments/PurchaseOrders/types"
-import { balanceLabel, isBeforeStock, type GoodsReceivedNote } from "./types"
+import { isBeforeStock, type GoodsReceivedNote } from "./types"
 
-// The printed GRN, ported from the old system's (GP-System-Client/src/components/grn/grnPdfGenerator.js) the way the IR
-// and PO documents were, so it looks the same. Keep the layout, styles and wording as they are there. The old react-pdf
-// (v1) took `border: true` etc. as a 1pt border and `0` as none; here they're written as widths. Differences, because
-// the data differs:
-// - A GRN of an international IR has no PO, and a GRN without a supplier invoice number or a supplier without a VAT
-//   number has null: those rows are left out. (The old file printed them empty when the value was missing.)
-// - The old supplier had one address field and one telephone field: here they're joined from the address fields and
-//   the phone numbers, as on the printed IR and PO.
-// - "Approved by" is the latest approval, printed only while it still stands (an edited GRN needs a new one).
-// - A GRN now holds every delivery of its order: the date is the latest delivery's, the
-//   supplier invoices are every delivery's, Delivered Qty is the total so far and Remarks joins the deliveries' line
-//   remarks. A line under the table lists the deliveries.
-// - Any quantity may arrive: Delivered Qty adds "Short −N" or "Excess +N" under the number (no new column, so the old
-//   layout holds), Remarks adds why more arrived, and a GRN completed short says why under the table.
-// - The footer isn't `fixed`, as on the printed PO: the old react-pdf printed it once, on the last page.
-// Not yet proven against the old file with the invoices.md §7 method.
+// The printed GRN, an exact copy of the old system's (GP-System-Client/src/components/grn/grnPdfGenerator.js). Keep the
+// layout, styles and wording as they are there. An old GRN was one delivery; here one document holds every delivery of its
+// order: the date is the latest delivery's, Supplier Invoice has every delivery's, Delivered Qty is the total and Remarks
+// joins theirs. Only with more than one, a line under the table lists the deliveries. A GRN of an international IR has no
+// PO, and a supplier invoice or VAT number can be missing: those rows are left out.
+
 // "2026-11-11" → "11/11/2026", the old moment format "DD/MM/YYYY".
 const formatDate = (day: string) => {
   const [year, month, date] = day.split("-")
+
   return `${date}/${month}/${year}`
 }
 
-// The built-in Helvetica has no "−" (U+2212): print a plain hyphen.
-const pdfText = (text: string) => text.replace("−", "-")
-
-// countryName: the supplier's country, by name (the PDF renders outside the app's data hooks).
-export function GoodsReceivedNoteDocument({
-  goodsReceivedNote: grn,
-  countryName,
-}: {
+interface GoodsReceivedNoteDocumentProps {
   goodsReceivedNote: GoodsReceivedNote
+  // The supplier's country, by name (the PDF renders outside the app's data hooks).
   countryName: string
-}) {
+}
+
+export function GoodsReceivedNoteDocument({ goodsReceivedNote: grn, countryName }: GoodsReceivedNoteDocumentProps) {
   const { supplier, internalRequisition } = grn
 
   const stands = grn.status === "approved" || (!isBeforeStock(grn.status) && grn.status !== "cancelled")
 
+  // The latest approval, while it still stands (an edited GRN needs a new one).
   const approval = stands ? grn.approvals.findLast((decision) => decision.decision === "approved") : undefined
 
   const lastDelivery = grn.deliveries.at(-1)
@@ -104,7 +92,6 @@ export function GoodsReceivedNoteDocument({
                 {line}
               </Text>
             ))}
-            {grn.creator && <Text style={[styles.cell, { marginTop: 5 }]}>Prepared By: {grn.creator.name}</Text>}
           </View>
         </View>
         <View style={styles.table}>
@@ -120,10 +107,7 @@ export function GoodsReceivedNoteDocument({
               <Text style={[styles.tableCell, styles.col1, { textAlign: "left" }]}>{item.product.sku}</Text>
               <Text style={[styles.tableCell, styles.col2, { textAlign: "left" }]}>{item.product.title}</Text>
               <Text style={[styles.tableCell, styles.col3]}>{item.orderedQuantity}</Text>
-              <Text style={[styles.tableCell, styles.col4]}>
-                {item.receivedQuantity}
-                {balanceLabel(item) && `\n${pdfText(balanceLabel(item))}`}
-              </Text>
+              <Text style={[styles.tableCell, styles.col4]}>{item.receivedQuantity}</Text>
               <Text style={[styles.tableCell, styles.col5, { textAlign: "left" }]}>{remarks(item.productId, item.excessReason) || "-"}</Text>
             </View>
           ))}
@@ -136,13 +120,14 @@ export function GoodsReceivedNoteDocument({
             Approved by: {approval.creator?.name} on {formatDateTime(approval.createdAt)}
           </Text>
         )}
-        <Text style={{ fontSize: 8 }}>
-          Deliveries:{" "}
-          {grn.deliveries
-            .map((delivery) => `${delivery.deliveryNo}) ${formatDate(delivery.receivedDate)}${delivery.supplierInvoiceNumber ? ` (${delivery.supplierInvoiceNumber})` : ""}`)
-            .join("  ")}
-        </Text>
-        {grn.incompleteReason && <Text style={{ fontSize: 8 }}>Completed with goods short: {grn.incompleteReason}</Text>}
+        {grn.deliveries.length > 1 && (
+          <Text style={{ fontSize: 8 }}>
+            Deliveries:{" "}
+            {grn.deliveries
+              .map((delivery) => `${delivery.deliveryNo}) ${formatDate(delivery.receivedDate)}${delivery.supplierInvoiceNumber ? ` (${delivery.supplierInvoiceNumber})` : ""}`)
+              .join("  ")}
+          </Text>
+        )}
         <View style={styles.contactInfo}>
           <Text>I do hereby confirmed that ordered quantity is received same and under good environment.</Text>
         </View>

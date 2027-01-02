@@ -1,14 +1,14 @@
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer"
-import type { DeliveryNote } from "./types"
 import { company } from "@/app/company"
+import { accessoryText, serialsFitOneRow } from "@/pages/MoneyDocuments/Invoices/types"
+import type { DeliveryNote } from "./types"
 
 // The printed delivery note, ported point for point from the old system's PDF (GP-System-Client/src/components/
 // deliveryNotes/deliverNotePdf.js), so it matches the old PDFs to the millimetre. One layout, printed twice: the
 // customer copy and the warehouse copy differ only in the title. Keep the layout, styles and wording as they are there.
 // Differences, because the data differs: the old `border: true` is a 1pt black border and its `fontWeight` is left out
 // (the old react-pdf ignored both for the built-in Helvetica, so the old PDFs have neither); "Order Date" is the
-// invoice's date; Dispatch Date prints as the old "DD-MM-YYYY" (empty until set); a unit's accessories print as
-// "(<accessory> Serial: <serial>)", which is the old "(WiFi Stick Serial: …)" for an inverter's WiFi stick.
+// invoice's date; Dispatch Date prints as the old "DD-MM-YYYY" (empty until set).
 // The company's details (app/company.ts), as this document lays them out.
 const sender = {
   address: company.street,
@@ -18,6 +18,9 @@ const sender = {
   tel: company.phones,
   web: `${company.email} / ${company.website}`,
 }
+
+// The width of the serials' cell: 70% of an A4 page less the page's and the row's padding.
+const serialRowWidth = 367.7
 
 export type Copy = "Customer" | "Warehouse"
 
@@ -44,13 +47,6 @@ export function DeliveryNoteDocument({ note, copy, orderDate, countryName }: Del
   const serialsOf = (productId: string) => invoice.serialPicks.filter((pick) => pick.productId === productId)
 
   const hasSerials = invoice.items.some((item) => serialsOf(item.productId).length > 0)
-
-  // What a line shows about its product: the line's name, the product's title when it differs, and the SKU.
-  const productLines = (item: DeliveryNote["invoice"]["items"][number]) => [
-    item.description,
-    ...(item.product.title !== item.description ? [item.product.title] : []),
-    item.product.sku,
-  ]
 
   return (
     <Document title={`${note.deliveryNoteNumber} ${customer.name} (${copy} Copy)`}>
@@ -142,9 +138,9 @@ export function DeliveryNoteDocument({ note, copy, orderDate, countryName }: Del
             <View style={styles.tableRow} wrap={false} key={item.lineNo}>
               <Text style={[styles.tableCell, styles.col1]}>{index + 1}</Text>
               <View style={[styles.tableCell, styles.col2]}>
-                {productLines(item).map((line, lineIndex) => (
-                  <Text key={lineIndex}>{line}</Text>
-                ))}
+                <Text>{item.description}</Text>
+                {item.product.description && <Text>{item.product.description}</Text>}
+                <Text>{item.product.sku}</Text>
               </View>
               <Text style={[styles.tableCell, styles.col3]}>{item.quantity}</Text>
               <Text style={[styles.tableCell, styles.col4]}></Text>
@@ -203,6 +199,10 @@ export function DeliveryNoteDocument({ note, copy, orderDate, countryName }: Del
         {hasSerials && (
           <>
             <Text style={styles.serialTitle}>Serial Numbers ({note.deliveryNoteNumber})</Text>
+            {/* The space under it. At the end of a page it is cut there, so the title stays. */}
+            <View>
+              <View style={{ marginBottom: 5 }} />
+            </View>
             <View style={styles.serialTable}>
               <View style={styles.serialRow}>
                 <Text style={styles.serialCell1}>Item</Text>
@@ -211,28 +211,30 @@ export function DeliveryNoteDocument({ note, copy, orderDate, countryName }: Del
               {invoice.items.map((item) => {
                 const picks = serialsOf(item.productId)
                 if (picks.length === 0) return null
-                const [name, ...rest] = productLines(item)
-                const sku = rest.pop()
+
+                // Without an accessory the space stays at the end, as in the old PDF.
+                const serials = picks.map(
+                  ({ serialItem }) => `${serialItem.serialNumber} ${accessoryText(item.product.category.name, serialItem.accessories)}`,
+                )
+
                 return (
-                  <View key={item.lineNo} style={styles.serialRow}>
-                    <View style={styles.serialCell1}>
-                      <Text>{name}</Text>
-                      {rest.map((line, lineIndex) => (
-                        <Text key={lineIndex} style={{ fontSize: 9 }}>
-                          {line}
-                        </Text>
-                      ))}
-                      {sku && <Text>{sku}</Text>}
-                    </View>
-                    <View style={[styles.serialCell2, styles.serialList]}>
-                      {picks.map(({ serialItem }) => (
-                        <Text key={serialItem.id} style={{ backgroundColor: "#eee", marginRight: 7, marginBottom: 3, fontSize: 10 }}>
-                          {serialItem.serialNumber}{" "}
-                          {serialItem.accessories
-                            .map((accessory) => `(${accessory.accessory.name} Serial: ${accessory.serialNumber})`)
-                            .join(" | ")}
-                        </Text>
-                      ))}
+                  // A row may run over two pages: inside a View, so its padding at the end of one shrinks nothing above.
+                  <View key={item.lineNo}>
+                    <View style={styles.serialRow}>
+                      {/* Lets a page end inside the row, above its text. */}
+                      <View style={styles.serialRowTop} />
+                      <View style={styles.serialCell1}>
+                        <Text>{item.description}</Text>
+                        {item.product.description && <Text style={{ fontSize: 9 }}>{item.product.description}</Text>}
+                        <Text>{item.product.sku}</Text>
+                      </View>
+                      <View style={[styles.serialCell2, serialsFitOneRow(serials, "helvetica", 10, serialRowWidth) ? styles.serialRowOfOne : {}]}>
+                        {serials.map((serial, serialIndex) => (
+                          <Text key={serialIndex} style={{ backgroundColor: "#eee", marginRight: 7, marginBottom: 3, fontSize: 10 }}>
+                            {serial}
+                          </Text>
+                        ))}
+                      </View>
                     </View>
                   </View>
                 )
@@ -427,7 +429,6 @@ const styles = StyleSheet.create({
   serialTitle: {
     fontSize: 16,
     marginTop: 15,
-    marginBottom: 5,
   },
   serialTable: {
     width: "100%",
@@ -438,23 +439,25 @@ const styles = StyleSheet.create({
     borderColor: "black",
     padding: 5,
   },
-  // The old react-pdf made these 30% and 70% of the row's inner width (525.28pt: A4 less the page and row padding) and
-  // let the pair overflow the row by the margin; the current one shrinks overflowing cells instead, which moves the
-  // serials left. So the first cell is its old width in points and the second takes the rest of the row. The old one
-  // also stretched a wrapped line to the cell's height, which centres the serials beside the item (alignContent).
+  serialRowTop: {
+    position: "absolute",
+    top: 0,
+  },
   serialCell1: {
-    width: 157.58,
+    width: "30%",
     marginRight: 10,
   },
+  // As wide as in the old PDF, which let it run past the row by the first cell's margin.
   serialCell2: {
-    width: 357.7,
+    width: "70%",
+    marginRight: -10,
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
-    alignContent: "stretch",
   },
-  // An item's serials: the old one centred them 1.5pt higher (it left out their 3pt bottom margin).
-  serialList: {
+  // One row of serials is centred beside the item, less their 3pt bottom margin.
+  serialRowOfOne: {
+    alignContent: "stretch",
     paddingBottom: 3,
   },
 })

@@ -30,7 +30,7 @@ import { useTotalsCheck } from "@/pages/MoneyDocuments/totalsCheck"
 import { useQuotation } from "@/pages/MoneyDocuments/Quotations/api"
 import { useProducts } from "@/pages/Products/api"
 import { CustomerPicker } from "@/pages/Customers/CustomerPicker"
-import { type Quotation, type QuotationItem, type SalesManager } from "@/pages/MoneyDocuments/Quotations/types"
+import { paymentTermsLabel, paymentTermsLabels, type Quotation, type QuotationItem, type SalesManager } from "@/pages/MoneyDocuments/Quotations/types"
 import { useCreateDirectInvoice, useCreateInvoice, useInvoiceSalesManagers } from "./api"
 import type { VatMethod } from "@/pages/MoneyDocuments/documentAmounts"
 import {
@@ -66,6 +66,8 @@ const schema = z
   .object({
     customerId: z.string().min(1, "Choose a customer"),
     salesManagerId: z.string().min(1, "Choose a sales manager"),
+    // Chosen only on an invoice without a quotation.
+    paymentTerms: z.enum(["cashOnDelivery", "advancePayment"]),
     deliveryLocation: z.string().trim().max(500),
     // "" = not chosen yet.
     paymentMethod: z.enum(["", "cash", "credit", "cheque", "bankTransfer"]),
@@ -77,9 +79,9 @@ const schema = z
   .refine((values) => values.paymentMethod !== "", { path: ["paymentMethod"], message: "Choose the payment method" })
 
 type InvoiceValues = z.infer<typeof schema>
-// The customer, sales manager and delivery location of an invoice made from a quotation. The server takes them from the
+// The customer, sales manager, payment terms and delivery location of an invoice made from a quotation. The server takes them from the
 // quotation, so the form shows them read-only.
-type Header = Pick<Quotation, "customerId" | "salesManagerId" | "salesManager" | "deliveryLocation"> & {
+type Header = Pick<Quotation, "customerId" | "salesManagerId" | "salesManager" | "paymentTerms" | "deliveryLocation"> & {
   customer: Pick<Quotation["customer"], "code" | "name" | "houseNumber" | "street" | "city" | "district" | "phones" | "email">
 }
 type DirectHeader = Omit<NewDirectInvoice, keyof InvoiceFields>
@@ -216,6 +218,7 @@ export function InvoiceForm({
       customerId: header?.customerId ?? "",
       // An invoice without a quotation starts with the signed-in user when they're one of the sales managers.
       salesManagerId: header?.salesManagerId ?? salesManagers.find((manager) => manager.id === me?.id)?.id ?? "",
+      paymentTerms: header?.paymentTerms ?? "cashOnDelivery",
       deliveryLocation: header?.deliveryLocation ?? "",
       paymentMethod: invoice?.paymentMethod ?? "",
       paymentDetails: invoice?.paymentDetails ?? "",
@@ -292,6 +295,7 @@ export function InvoiceForm({
     onSubmit(fields, {
       customerId: values.customerId,
       salesManagerId: values.salesManagerId,
+      paymentTerms: values.paymentTerms,
       deliveryLocation: values.deliveryLocation || null,
     }).catch(totalsCheck.onSaveError(values, shown))
   }
@@ -563,6 +567,35 @@ function InvoiceSheet({
                   </SheetRow>
                 )}
               </div>
+              <SheetRow label="Payment terms">
+                {header ? (
+                  paymentTermsLabel(header.paymentTerms)
+                ) : (
+                  <FormField
+                    control={form.control}
+                    name="paymentTerms"
+                    render={({ field }) => (
+                      <FormItem>
+                        <Select value={field.value} onValueChange={field.onChange}>
+                          <FormControl>
+                            <SelectTrigger ref={field.ref} aria-label="Payment terms" className={cn(fillable, "w-full")}>
+                              <SelectValue placeholder="Choose" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {Object.entries(paymentTermsLabels).map(([value, label]) => (
+                              <SelectItem key={value} value={value}>
+                                {label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+              </SheetRow>
               <SheetRow label="Delivery location" top={!header}>
                 {header ? (
                   <span className="whitespace-pre-line">{header.deliveryLocation ?? "—"}</span>

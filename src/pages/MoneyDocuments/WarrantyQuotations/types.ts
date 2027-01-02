@@ -1,4 +1,5 @@
 import type { AfterSalesQuotationDetail, AfterSalesQuotationSummary, QuotedJob } from "@/pages/MoneyDocuments/RepairQuotations/types"
+import type { PaymentTerms } from "@/pages/MoneyDocuments/Quotations/types"
 import type { WarrantyClaimSummary } from "@/pages/MoneyDocuments/WarrantyInvoices/types"
 
 // A warranty quotation (GP-ERP-Server/docs/plans/after-sales-quotations.md) says what a claim's replacement will cost
@@ -34,6 +35,8 @@ export interface WarrantyQuotationFields {
   customerId: string
   quotationDate: string
   validUntil: string | null
+  // Left out: Cash on Delivery on create, unchanged on edit.
+  paymentTerms?: PaymentTerms
   notes: string | null
   terms: string | null
   // Without VAT; null: no fee. Changing it or its VAT needs WARRANTY_QUOTATIONS.CHANGE_FEE.
@@ -51,7 +54,7 @@ export interface NewWarrantyQuotation extends WarrantyQuotationFields {
 
 export type WarrantyQuotationUpdate = Partial<WarrantyQuotationFields> & { id: number }
 
-// What the page and the PDF show of the claim.
+// What the page shows of the claim.
 export function quotedClaim({ warrantyClaim: claim }: WarrantyQuotation): QuotedJob {
   return {
     references: claim

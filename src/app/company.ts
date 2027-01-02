@@ -19,8 +19,15 @@ export const company = {
   priceTaxNote:
     "* Social Security Contribution Levy (SSCL) imposed with effective from October 01, 2022, at the rate of 2.5% is included in the price.",
   warrantyPhones: "0777 275 626 / 0112872395",
+  // As the manufacturer's warranty replacement form names the seller.
+  warrantyFormName: "Gunda power",
+  // The name and phones at the top of the warranty card.
+  warrantyCardName: "Gunda Power Private Limited",
+  warrantyCardPhones: "+94 112872395 / +94 777275626",
   // Where suppliers deliver (the PO's "Deliver To", the GRN's "Received By").
   deliveryPhone: "+94761399061",
+  // The phones and addresses under the company's address on repair received notes and repair reports.
+  repairLetterhead: ["Mobile No.: +94 76 139 9057", "Office Tel No: +94 112 805 005", "info@gundapower.com", "www.gundapower.com"],
   // The letterhead of purchase orders and GRNs, and the phones in the PO's footer.
   purchasingLetterhead: [
     "123/10, Pannipitiya Road,",

@@ -31,6 +31,10 @@ export interface WarrantyClaimSummary {
   model: string
 }
 
+export type CollectionMethod = "delivery" | "pickup"
+
+export const collectionMethodLabels: Record<CollectionMethod, string> = { delivery: "Delivery", pickup: "Pickup" }
+
 export interface WarrantyInvoiceSummary {
   id: number
   // "IN26DEC01000003-draft", given on create.
@@ -47,6 +51,8 @@ export interface WarrantyInvoiceSummary {
   quotation: { id: number; quotationNumber: string; status: QuotationStatus } | null
   paymentMethod: PaymentMethod | null
   paymentDetails: string | null
+  // How the customer gets the replacement; null on invoices made before it was asked for.
+  collectionMethod: CollectionMethod | null
   // "2026-12-09"
   dueDate: string
   // The fee without VAT; null: no fee (the invoice is 0.00).
@@ -124,6 +130,8 @@ export interface WarrantyInvoiceFields {
   customerId: string
   paymentMethod: PaymentMethod | null
   paymentDetails: string | null
+  // Required on create; left out on an edit, it stays as it is.
+  collectionMethod: CollectionMethod
   dueDate: string
   notes: string | null
   // Without VAT; null: no fee.

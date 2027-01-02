@@ -9,6 +9,30 @@ export interface Birthday {
   date: string
 }
 
+// A file in private storage, opened through customerFileUrl (./api.ts).
+export interface CustomerFile {
+  id: string
+  fileName: string
+}
+
+export interface CustomerDocument extends CustomerFile {
+  // e.g. "Business Registration"
+  type: string
+}
+
+// A document as the form saves it: `id` for one already saved, `file` for a new or replacing file.
+export interface NewCustomerDocument {
+  id?: string
+  type: string
+  file?: File
+}
+
+// A Sri Lankan town, for the city suggestions.
+export interface Town {
+  name: string
+  district: string
+}
+
 // A user the sales person list offers (Admin → Dropdowns).
 export interface SalesPerson {
   id: string
@@ -24,7 +48,7 @@ export interface Customer {
   title: string | null
   name: string
   email: string | null
-  // e.g. ["+94771234567"]
+  // e.g. ["0771234567"]; a number abroad keeps its + and country code
   phones: string[]
   houseNumber: string | null
   street: string | null
@@ -40,7 +64,11 @@ export interface Customer {
   tinNumber: string | null
   pvNumber: string | null
   // Sri Lanka Sustainable Energy Authority registration, e.g. "SLSEA/SBS/00309"
+  // A business without one is Non-Registered.
   seaRegistrationNumber: string | null
+  // Both missing until the server stores customer files.
+  seaRegistrationCertificate?: CustomerFile | null
+  documents?: CustomerDocument[]
   salesPerson: SalesPerson | null
   birthdays: Birthday[]
   // Gets special offers (large or frequent orders): shown as a warning to sales staff, e.g. on the quotation form.
@@ -104,5 +132,11 @@ export type NewCustomer = Pick<Customer, "code" | "type" | "name"> &
       | "notes"
       | "isCommissioned"
     >
-  > & { salesPersonId?: string | null }
+  > & {
+    salesPersonId?: string | null
+    // Left out: unchanged. null: none.
+    seaRegistrationCertificate?: File | null
+    // Every document the customer keeps, saved ones included.
+    documents?: NewCustomerDocument[]
+  }
 export type CustomerUpdate = Partial<NewCustomer & { isDeleted: boolean }> & { id: string }

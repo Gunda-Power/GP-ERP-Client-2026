@@ -1,362 +1,88 @@
-import { Document, Font, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer"
-import { company } from "@/app/company"
-import { invoiceNumberOf, paymentMethodLabels, type InvoiceCustomer } from "@/pages/MoneyDocuments/Invoices/types"
-import { warrantyLabel } from "@/pages/Products/types"
-import { amountInWords, ssclNote, supplier, type RepairInvoice } from "./types"
+import { StyleSheet, Text, View } from "@react-pdf/renderer"
+import { InvoiceFrame, InvoiceLines, ReceivedItemsHeader, ServiceSum } from "@/pages/MoneyDocuments/Invoices/InvoiceDocument"
+import type { RepairInvoice } from "./types"
 
-// The printed repair invoice: the tax invoice's layout (pages/Invoices/InvoiceDocument.tsx, the old system's
-// createTaxInvoicePDF), so customers get the same document. A draft prints as DRAFT INVOICE (the price before the repair is
-// invoiced is its quotation, ../RepairQuotations). The old service invoice printed the repair received note's items
-// under a header of their own, then the service charge; this prints those items, then the spare parts as lines (each
-// with its units' serials and warranty, no discounts), then the service charge, and the totals of both.
-Font.register({
-  family: "TimesNewRoman",
-  fonts: [{ src: "/fonts/times-new-roman.ttf" }, { src: "/fonts/times-new-roman-bold.ttf", fontWeight: "bold" }],
-})
-
-// The printed terms, as hard-coded in the old system.
-const paymentTerms = [
-  `* Cheques should be made payable to - ${company.legalName}`,
-  `* Forward scanned copy of direct bank deposit slip to : ${company.email}`,
-  `* For any queries, contact our Accountant via email: ${company.email}`,
-  "* Delayed / Overdue payment will be subject to 3% per month on outstanding balances",
-  "* Price of items may change according to International Foreign Currency Exchange Rates",
-]
-
-const bankLines = company.bankAccounts.map((account) => `* ${company.legalName}. - ${account}`)
-const bankAccounts = bankLines.slice(0, -1)
-const lastBankAccount = bankLines.at(-1)
-
-// 1234.5 → "1,234.50"
-const formatNumber = (value: number) => value.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",")
-
-// "2026-11-04" → "11/04/2026"
-const formatDay = (day: string) => {
-  const [year, month, date] = day.split("-")
-
-  return `${month}/${date}/${year}`
-}
-
-// The old address was one line, with the country's name added; the page passes "" for the company's own country (useAddressCountry).
-function documentAddress(customer: InvoiceCustomer, countryName: string) {
-  const address = [customer.houseNumber, customer.street, customer.city, customer.district].filter(Boolean).join(", ")
-
-  return [address, countryName].filter(Boolean).join(", ")
-}
-
+// The printed repair invoice, an exact copy of the old system's service invoice (invoicePDFGenerator.js, invoiceType
+// "Service"): the items brought in, what was wrong and done, then the service charge. The old one couldn't have spare
+// parts: only when there are some, they print as the lines of a sale, with their sum above the service charge.
 interface RepairInvoiceDocumentProps {
   invoice: RepairInvoice
-  // "11/06/2026": the day it was finalized (a draft: made), in the company timezone.
+  // "12/29/2026": the day it was finalized (a draft: made), in the company timezone.
   invoiceDate: string
   // The customer's country, by name (the PDF renders outside the app's data hooks).
   countryName: string
 }
 
 export function RepairInvoiceDocument({ invoice, invoiceDate, countryName }: RepairInvoiceDocumentProps) {
-  const { customer, items, repair } = invoice
+  const { items, repair } = invoice
+
   const note = repair.repairReceivedNote
-  const number = invoiceNumberOf(invoice)
+
+  const serviceCharge = invoice.serviceCharge ?? 0
+
   // The parts and the service charge take the VAT rate from the settings when it's saved, so they share one.
   const vatRate = invoice.serviceTaxRate ?? items[0]?.taxRate ?? 0
-  const purchaserTin = customer.tinNumber || customer.vatNumber?.split("-")[0] || "N/A"
 
-  const modeOfPayment = invoice.paymentMethod
-    ? `${paymentMethodLabels[invoice.paymentMethod]}${invoice.paymentDetails ? ` (${invoice.paymentDetails})` : ""}`
-    : ""
+  const oldSerials = note.items.flatMap((item) => item.serialNumber ?? []).join(", ")
 
-  const summaryRow = (label: string, value: number, bold = false) => (
-    <View style={styles.tableRow} wrap={false}>
-      <Text style={[styles.tableCell, styles.col5, { textAlign: "left", width: "75%" }]}>{label}</Text>
-      <Text style={[styles.tableCell, styles.col7, { borderLeftWidth: 0, textAlign: "right" }, bold ? { fontWeight: "bold" } : {}]}>
-        Rs. {formatNumber(value)}
-      </Text>
-    </View>
-  )
+  const work: [string, string][] = [
+    ["Error Description", repair.errorDescription || "N/A"],
+    [repair.repairTypes.length > 1 ? "Types of Repair" : "Type of Repair", repair.repairTypes.join(", ") || "N/A"],
+  ]
+
+  // The units of its parts, as a sale's are listed.
+  const serialPicks = repair.units.map(({ productId, serialNumber }, index) => ({
+    productId,
+    serialItem: { id: index, serialNumber, palletNumber: null, warehouseId: null, accessories: [] },
+  }))
 
   return (
-    <Document title={`${number} ${customer.name}`}>
-      <Page size="A4" style={styles.page}>
-        <View style={styles.headerRow}>
-          <View style={styles.logoSection}>
-            {/* The old system's grey letterhead logo, from public/. */}
-            <Image src="/invoice-logo.png" />
-          </View>
+    <InvoiceFrame
+      invoice={invoice}
+      invoiceDate={invoiceDate}
+      references={[
+        "* Invoice Type: Service",
+        oldSerials && `* Old S/N: ${oldSerials}`,
+        note.oldInvoiceNumber && `* Old Invoice No.: ${note.oldInvoiceNumber}`,
+      ]}
+      countryName={countryName}
+      serialPicks={serialPicks}
+    >
+      <ReceivedItemsHeader />
+      {note.items.map((item, index) => (
+        <View style={styles.tableRow} wrap={false} key={index}>
+          <Text style={[styles.tableCell, { width: "12%", textAlign: "center" }]}>{index + 1}</Text>
+          <Text style={[styles.tableCell, { width: "19%" }]}>{item.product?.sku ?? "N/A"}</Text>
+          <Text style={[styles.tableCell, { width: "25%" }]}>{item.model}</Text>
+          <Text style={[styles.tableCell, { width: "25%" }]}>{item.category ?? "N/A"}</Text>
+          <Text style={[styles.tableCell, { width: "19%" }]}>{item.serialNumber ?? "N/A"}</Text>
         </View>
-        <View style={styles.taxInvoiceHeaderContainer}>
-          <Text style={styles.taxInvoiceTitle}>{invoice.status === "draft" ? "DRAFT INVOICE" : "TAX INVOICE"}</Text>
-        </View>
-        <View style={styles.topRow}>
-          <View style={styles.topField}>
-            <Text style={styles.label}>
-              Date of Invoice: <Text style={styles.value}>{invoiceDate}</Text>
-            </Text>
-          </View>
-          <View style={styles.topField}>
-            <Text style={styles.label}>
-              Tax Invoice No.: <Text style={styles.value}>{number}</Text>
-            </Text>
-          </View>
-        </View>
-        <View style={styles.supplierPurchaserRow}>
-          <View style={styles.box}>
-            <Text style={styles.boxLabel}>
-              Supplier’s TIN: <Text style={styles.boxValue}>{supplier.tin}</Text>
-            </Text>
-            <Text style={styles.boxValue}>{supplier.name}</Text>
-            <Text style={styles.boxValue}>{supplier.address}</Text>
-            <Text style={styles.boxValue}>{supplier.tel}</Text>
-            <Text style={styles.boxValue}>{supplier.email}</Text>
-          </View>
-          <View style={styles.box}>
-            <Text style={styles.boxLabel}>
-              Purchaser’s TIN: <Text style={styles.boxValue}>{purchaserTin}</Text>
-            </Text>
-            <Text style={styles.boxLabel}>
-              Purchaser’s VAT: <Text style={styles.boxValue}>{customer.vatNumber || "N/A"}</Text>
-            </Text>
-            <Text style={styles.boxValue}>{customer.name}</Text>
-            <Text style={styles.boxValue}>{documentAddress(customer, countryName)}</Text>
-            <Text style={styles.boxValue}>{customer.phones.join(" / ")}</Text>
-            <Text style={styles.boxValue}>{customer.email ?? ""}</Text>
-          </View>
-        </View>
-        <View style={styles.deliverySupplyRow}>
-          <View style={styles.topField}>
-            <Text style={styles.label}>
-              Date of Delivery: <Text style={styles.value}>{formatDay(invoice.dueDate)}</Text>
-            </Text>
-          </View>
-          <View style={styles.topField}>
-            <Text style={styles.label}>
-              Place of Supply: <Text style={styles.value}>{supplier.placeOfSupply}</Text>
-            </Text>
-          </View>
-        </View>
-        <View style={styles.additionalInfo}>
-          <Text>Additional Information: </Text>
-          <Text style={styles.value}>* Customer Code: {customer.code}</Text>
-          <Text style={styles.value}>* Invoice Type: Repair</Text>
-          <Text style={styles.value}>* Repair Ref.: {repair.repairNumber}</Text>
-          <Text style={styles.value}>* Repair Received Note Ref.: {note.repairReceivedNoteNumber}</Text>
-          {note.requesterName && <Text style={styles.value}>* Brought in by: {note.requesterName}</Text>}
-          <Text style={styles.value}>{ssclNote}</Text>
-        </View>
-        {/* The items the customer brought in. */}
-        <View style={styles.table}>
-          <View style={styles.tableHeader}>
-            <View style={[styles.headerCell, styles.col1]}>
-              <Text style={{ textAlign: "center" }}>#</Text>
-            </View>
-            <View style={[styles.headerCell, { width: "53%" }]}>
-              <Text style={{ textAlign: "center" }}>Item Repaired</Text>
-            </View>
-            <View style={[styles.headerCell, { width: "35%", borderRightWidth: 0 }]}>
-              <Text style={{ textAlign: "center" }}>Serial Number</Text>
-            </View>
-          </View>
-          {note.items.map((item, index) => (
-            <View style={styles.tableRow} wrap={false} key={index}>
-              <Text style={[styles.tableCell, styles.col1]}>{index + 1}</Text>
-              <Text style={[styles.tableCell, { width: "53%" }]}>{item.model}</Text>
-              <Text style={[styles.tableCell, { width: "35%" }]}>{item.serialNumber ?? "-"}</Text>
+      ))}
+      <View style={{ marginTop: 10 }}>
+        <View style={{ marginBottom: 10, width: "100%" }}>
+          {work.map(([label, value]) => (
+            <View style={styles.tableRow} wrap={false} key={label}>
+              <Text style={[styles.tableCell, { width: "30%", fontSize: 10 }]}>{label}</Text>
+              <Text style={[styles.tableCell, { width: "70%", fontSize: 10 }]}>{value}</Text>
             </View>
           ))}
         </View>
-        <View style={styles.table}>
-          <View style={styles.tableHeader}>
-            <View style={[styles.headerCell, styles.col1]}>
-              <Text style={{ textAlign: "center" }}>Reference</Text>
-            </View>
-            <View style={[styles.headerCell, styles.col2, { width: "35%" }]}>
-              <Text style={{ textAlign: "center" }}>Item Description</Text>
-            </View>
-            <View style={[styles.headerCell, styles.col3]}>
-              <Text style={{ textAlign: "center" }}>Qty.</Text>
-            </View>
-            <View style={[styles.headerCell, styles.col4, { width: "20%" }]}>
-              <Text style={{ textAlign: "center" }}>Unit Price</Text>
-            </View>
-            <View style={[styles.headerCell, styles.col7, { width: "25%", borderRightWidth: 0 }]}>
-              <Text style={{ textAlign: "center" }}>Amount Excluding VAT (Rs.)</Text>
-            </View>
+        {items.length > 0 && (
+          <View style={{ marginBottom: 10 }}>
+            <InvoiceLines items={items} />
           </View>
-          {items.map((item, index) => {
-            const serials = repair.units.filter((unit) => unit.productId === item.productId).map((unit) => unit.serialNumber)
-            return (
-              // A line with many serials may run onto the next page.
-              <View style={styles.tableRow} wrap={serials.length > 20} key={item.id}>
-                <Text style={[styles.tableCell, styles.col1]}>{index + 1}</Text>
-                <View style={[styles.tableCell, styles.col2, { width: "35%" }]}>
-                  <Text>{item.description}</Text>
-                  <Text>{item.product.sku}</Text>
-                  {item.warrantyMonths > 0 && (
-                    <Text>
-                      Warranty Period - {warrantyLabel(item.warrantyMonths)}
-                      {item.warrantyEndsAt && ` (until ${item.warrantyEndsAt.split("-").reverse().join("/")})`}
-                    </Text>
-                  )}
-                  {serials.length > 0 && <Text>S/N: {serials.join(", ")}</Text>}
-                </View>
-                <Text style={[styles.tableCell, styles.col3]}>{item.quantity}</Text>
-                <Text style={[styles.tableCell, styles.col4, { width: "20%", textAlign: "right" }]}>{formatNumber(item.unitPrice)}</Text>
-                <Text style={[styles.tableCell, styles.col7, { width: "25%", textAlign: "right" }]}>{formatNumber(item.subtotal)}</Text>
-              </View>
-            )
-          })}
-          <View style={styles.tableRow} wrap={false}>
-            <Text style={[styles.tableCell, styles.col1]}>{items.length + 1}</Text>
-            <Text style={[styles.tableCell, styles.col2, { width: "35%" }]}>Service Charge</Text>
-            <Text style={[styles.tableCell, styles.col3]}>1</Text>
-            <Text style={[styles.tableCell, styles.col4, { width: "20%", textAlign: "right" }]}>{formatNumber(invoice.serviceCharge ?? 0)}</Text>
-            <Text style={[styles.tableCell, styles.col7, { width: "25%", textAlign: "right" }]}>{formatNumber(invoice.serviceCharge ?? 0)}</Text>
-          </View>
-          <View>
-            {summaryRow("Total Value of Supply", invoice.subtotal)}
-            {summaryRow(`VAT Amount (Total Value of Supply @ ${vatRate}%)`, invoice.taxTotal)}
-            {summaryRow("Total Amount including VAT", invoice.grandTotal, true)}
-          </View>
-        </View>
-        <View style={styles.bottomFields}>
-          <Text style={styles.bottomField}>
-            Total Amount in words: <Text style={{ fontWeight: "bold" }}>{amountInWords(invoice.grandTotal)}</Text>
-          </Text>
-          <Text style={styles.bottomField}>
-            Mode of Payment: <Text style={{ fontWeight: "bold" }}>{modeOfPayment}</Text>
-          </Text>
-        </View>
-        <View style={styles.notes}>
-          <View wrap={false}>
-            <Text style={styles.h2}>Terms and Conditions: Payment</Text>
-            {paymentTerms.map((line) => (
-              <Text key={line} style={styles.notesText}>
-                {line}
-              </Text>
-            ))}
-          </View>
-          <View wrap={false}>
-            <Text style={[styles.h2, { marginTop: 10 }]}>Banking Information</Text>
-            {bankAccounts.map((line) => (
-              <Text key={line} style={styles.notesText}>
-                {line}
-              </Text>
-            ))}
-            <Text>{lastBankAccount}</Text>
-            <Text style={styles.footer} fixed>
-              This is a system generated invoice. Signature is not required.
-            </Text>
-          </View>
-        </View>
-        <Text style={styles.pageNumber} fixed render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />
-      </Page>
-    </Document>
+        )}
+        {items.length > 0 && <ServiceSum label="Spare Parts" value={invoice.subtotal - invoice.discountTotal - serviceCharge} />}
+        <ServiceSum label="Service Charge" value={serviceCharge} />
+        <ServiceSum label={`${vatRate}% VAT`} value={invoice.taxTotal} />
+        <ServiceSum label="TOTAL" value={invoice.grandTotal} isBold />
+      </View>
+    </InvoiceFrame>
   )
 }
 
-// The tax invoice's styles (InvoiceDocument.tsx), the old taxInvoiceStyles.
+// The tax invoice's table rows (../Invoices/InvoiceDocument.tsx).
 const styles = StyleSheet.create({
-  page: {
-    backgroundColor: "white",
-    marginHorizontal: 30,
-    fontSize: 9.5,
-    paddingTop: 30,
-    paddingBottom: 10,
-    fontFamily: "TimesNewRoman",
-  },
-  headerRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    width: "90%",
-  },
-  logoSection: {
-    width: "15%",
-  },
-  taxInvoiceHeaderContainer: {
-    width: "90%",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 10,
-    textAlign: "center",
-  },
-  taxInvoiceTitle: {
-    fontSize: 16,
-    fontWeight: "bold",
-    textAlign: "center",
-    width: "100%",
-  },
-  topRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 8,
-    width: "90%",
-  },
-  topField: {
-    width: "48%",
-  },
-  label: {
-    borderWidth: 1,
-    borderColor: "black",
-    padding: 5,
-  },
-  value: {
-    fontSize: 9,
-  },
-  supplierPurchaserRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 8,
-    width: "90%",
-  },
-  // The old supplierBox and purchaserBox, which were the same.
-  box: {
-    width: "48%",
-    borderWidth: 1,
-    borderColor: "black",
-    padding: 5,
-  },
-  boxLabel: {
-    marginBottom: 2,
-  },
-  boxValue: {
-    marginBottom: 2,
-  },
-  deliverySupplyRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 10,
-    width: "90%",
-  },
-  additionalInfo: {
-    borderWidth: 1,
-    borderColor: "black",
-    padding: 5,
-    marginBottom: 12,
-    minHeight: 40,
-    width: "90%",
-  },
-  table: {
-    marginBottom: 12,
-    width: "90%",
-  },
-  tableHeader: {
-    flexDirection: "row",
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    backgroundColor: "#ffffff",
-    justifyContent: "space-between",
-    borderRightWidth: 1,
-    borderRightColor: "black",
-    width: "100%",
-  },
-  headerCell: {
-    borderLeftWidth: 1,
-    borderColor: "black",
-    paddingVertical: 5,
-    fontWeight: "bold",
-    textTransform: "capitalize",
-    overflow: "hidden",
-  },
   tableRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -372,57 +98,5 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderColor: "black",
     padding: 3,
-  },
-  col1: {
-    width: "12%",
-    textAlign: "center",
-  },
-  col2: {
-    width: "30%",
-  },
-  col3: {
-    width: "8%",
-    textAlign: "center",
-  },
-  col4: {
-    width: "15%",
-  },
-  col5: {
-    width: "15%",
-  },
-  col7: {
-    width: "20%",
-  },
-  bottomFields: {
-    width: "90%",
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: "black",
-    padding: 5,
-    minHeight: 30,
-  },
-  bottomField: {
-    marginBottom: 3,
-  },
-  h2: {
-    textDecoration: "underline",
-    marginBottom: 5,
-  },
-  notes: {
-    fontSize: 8.5,
-  },
-  notesText: {
-    maxWidth: "90%",
-  },
-  pageNumber: {
-    position: "absolute",
-    right: 60,
-    top: 20,
-    fontSize: 9,
-    color: "grey",
-  },
-  footer: {
-    marginVertical: 15,
-    left: "27%",
   },
 })

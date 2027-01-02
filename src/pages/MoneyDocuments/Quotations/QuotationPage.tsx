@@ -27,8 +27,7 @@ import { useDeleteQuotation, useQuotation, useUpdateQuotation } from "./api"
 import { ProductThumbnail } from "@/pages/Products/ProductPicker"
 import { QuotationProgress } from "./QuotationsPage"
 import { fromCents, toCents } from "@/pages/MoneyDocuments/preview"
-import { hasSpecialPrice, isCancelled, isConfirmedCancel, type Quotation, 
-  type QuotationStatus, type SettableStatus } from "./types"
+import { hasSpecialPrice, isCancelled, isConfirmedCancel, paymentTermsLabel, type Quotation, type QuotationStatus, type SettableStatus } from "./types"
 
 // Same colours as the status progress bar: open blue, confirmed green, invoiced teal, cancelled red.
 function statusBand(status: QuotationStatus) {
@@ -89,6 +88,9 @@ export function QuotationPage() {
   const { status, isDeleted } = quotation
 
   const number = quotation.quotationNumber
+
+  // The old system's rule (GPQ-10234 → GPPFI-10234), and the same for the new numbers (QT26DEC01000001 → PFI26DEC01000001).
+  const proFormaNumber = number.replace(/^GPQ/, "GPPFI").replace(/^QT/, "PFI")
 
   // Expired is only a mark: an expired quotation is edited, confirmed and cancelled like an active one.
   const isOpen = status === "active" || status === "expired"
@@ -239,6 +241,22 @@ export function QuotationPage() {
             }
           />
         )}
+        {!isCancelled(status) && (
+          <PdfButtons
+            name="pro-forma"
+            downloadOnly
+            fileName={`${proFormaNumber} Pro-Forma Invoice ${quotation.customer.name}.pdf`}
+            document={() =>
+              import("./QuotationDocument").then((module) => (
+                <module.QuotationDocument
+                  quotation={quotation}
+                  countryName={addressCountry(quotation.customer.country)}
+                  proFormaNumber={proFormaNumber}
+                />
+              ))
+            }
+          />
+        )}
       </TopBarActions>
       <QuotationSheet quotation={quotation} invoices={invoices.data ?? []} />
     </div>
@@ -264,6 +282,7 @@ function QuotationSheet({ quotation, invoices }: { quotation: Quotation; invoice
     ["Date", format.date(quotation.quotationDate)],
     ...(quotation.validUntil ? ([["Valid Until", format.date(quotation.validUntil)]] satisfies [string, string][]) : []),
     ["Sales Person", quotation.salesManager.name],
+    ["Payment Terms", paymentTermsLabel(quotation.paymentTerms)],
     ["Customer Code", customer.code],
   ]
 

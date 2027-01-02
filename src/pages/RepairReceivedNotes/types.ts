@@ -191,8 +191,8 @@ export interface RepairReceivedNoteSummary {
   oldInvoiceId: number | null
   oldInvoiceNumber: string | null
   receivedById: string
-  // The technician who took it in.
-  receivedBy: Person
+  // The technician who took it in; the phone and email are printed.
+  receivedBy: Person & { phone: string | null; email: string }
   initialObservations: string | null
   status: RepairReceivedNoteStatus
   items: { model: string; serialNumber: string | null }[]

@@ -72,8 +72,8 @@ export function CreditNotePage() {
   // Who did it and when, e.g. "9 Nov 2026, 10:15 by Nimal".
   const when = (at: string | null, by: { name: string } | null) => (at ? `${format.dateTime(at)}${by ? ` by ${by.name}` : ""}` : "")
 
-  // The printed date: the day it was approved, in the company's timezone.
-  const printedDate = new Intl.DateTimeFormat("en-US", {
+  // The printed date: the day it was approved, in the company's timezone ("2026-12-29").
+  const printedDate = new Intl.DateTimeFormat("en-CA", {
     timeZone: settings?.timezone,
     year: "numeric",
     month: "2-digit",

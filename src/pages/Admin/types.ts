@@ -54,6 +54,8 @@ export interface User {
   id: string
   name: string
   email: string
+  // Printed on repair documents when the user is the technician.
+  phone: string | null
   roleId: string
   roleName: string
   // Where the user works; the documents they make get this branch.
@@ -71,6 +73,7 @@ export interface User {
 export interface NewUser {
   name: string
   email: string
+  phone: string | null
   password: string
   roleId: string
   branchId: number

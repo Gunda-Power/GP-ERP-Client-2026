@@ -1,7 +1,7 @@
 import type { PermissionKey } from "@/app/auth"
 import { invoiceNumberOf, isCancelled as isInvoiceCancelled, type InvoiceStatus } from "@/pages/MoneyDocuments/Invoices/types"
-import type { DocumentCustomer, QuotationItem, QuotationStatus } from "@/pages/MoneyDocuments/Quotations/types"
-import type { RepairInvoiceRepair } from "@/pages/MoneyDocuments/RepairInvoices/types"
+import type { DocumentCustomer, PaymentTerms, QuotationItem, QuotationStatus } from "@/pages/MoneyDocuments/Quotations/types"
+import type { ReceivedItem, RepairInvoiceRepair } from "@/pages/MoneyDocuments/RepairInvoices/types"
 
 // A repair quotation (GP-ERP-Server/docs/plans/after-sales-quotations.md) is the price of a repair before its invoice:
 // one line per spare part (no discounts) and the service charge, VAT on both, worked out as the repair invoice's. A
@@ -25,6 +25,7 @@ export interface AfterSalesQuotationSummary {
   // "2026-12-29"
   quotationDate: string
   validUntil: string | null
+  paymentTerms: PaymentTerms | null
   // The lines' subtotals plus the charge, without VAT.
   subtotal: number
   // Always 0, except on imported ones.
@@ -77,7 +78,7 @@ export interface RepairQuotation extends Omit<RepairQuotationSummary, "customer"
   // The repair's spare parts are no longer the ones quoted: it can't be confirmed or invoiced until it is updated (Edit).
   partsChanged: boolean
   repair:
-    | (RepairInvoiceRepair & {
+    | (Omit<RepairInvoiceRepair, "repairReceivedNote"> & {
         reportDate: string
         technician: Person
         errorDescription: string | null
@@ -86,7 +87,8 @@ export interface RepairQuotation extends Omit<RepairQuotationSummary, "customer"
         serviceCharge: number | null
         // Its spare parts now: what editing the quotation puts on it.
         parts: { productId: string; quantity: number; product: { sku: string; title: string; price: number } }[]
-        repairReceivedNote: RepairInvoiceRepair["repairReceivedNote"] & {
+        repairReceivedNote: Omit<RepairInvoiceRepair["repairReceivedNote"], "items"> & {
+          items: ReceivedItem[]
           receivedAt: string
           customerPhone: string | null
           // A GP item brought in by someone who isn't the customer.
@@ -100,6 +102,8 @@ export interface RepairQuotationFields {
   customerId: string
   quotationDate: string
   validUntil: string | null
+  // Left out: Cash on Delivery on create, unchanged on edit.
+  paymentTerms?: PaymentTerms
   notes: string | null
   terms: string | null
   // Without VAT. Left out, it keeps its own (on create: the repair's). Changing it needs REPAIR_QUOTATIONS.CHANGE_PRICES,
@@ -142,7 +146,7 @@ export const isFree = ({ grandTotal }: { grandTotal: number }) => grandTotal ===
 export const quotationBlocker = (quotation: JobQuotation) =>
   isConfirmed(quotation.status) || isFree(quotation) ? null : "Confirm the quotation's payment or credit first, or cancel it."
 
-// What the page and the PDF (QuotationSheet.tsx, QuotationPaper.tsx) show of the job a quotation is for.
+// What the page (QuotationSheet.tsx) shows of the job a quotation is for.
 export interface QuotedJob {
   // The documents it is about, each opened with its own permission.
   references: { label: string; number: string; to: string; permission: PermissionKey }[]

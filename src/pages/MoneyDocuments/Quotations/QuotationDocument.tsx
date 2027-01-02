@@ -1,15 +1,14 @@
+import type { ReactNode } from "react"
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer"
-import { type DocumentCustomer, type Quotation } from "./types"
 import { company } from "@/app/company"
+import { printedWarranty } from "@/pages/Products/types"
+import { paymentTermsLabel, type DocumentCustomer, type Quotation, type QuotationItem } from "./types"
 
-// The printed quotation, ported point for point from the old system's PDF (GP-System-Client/src/components/
-// pdfGenerator.js, document "quotation"), so it looks the same to customers. Keep the layout, styles and wording as
-// they are there, typos included. Differences, because the data differs: the sales person is the quotation's sales
-// manager; the amounts are the server's (the old Total Discount column multiplied a fixed discount by the quantity; the
-// server's discount is for the whole line); the VAT label uses the saved rate, not a hard-coded 18%. Not ported: the
-// old hard-coded "Suntree DC & AC cables" warranty line. A service quotation prints the old service layout: the
-// received-items table (# / SKU / Model / Category / Serial Number) and a Service Charge / VAT / Total summary. The items
-// come from the repair received note, and the Repairs module isn't built yet, so for now only the table's header prints.
+// The printed quotation, an exact copy of the old system's PDF (GP-System-Client/src/components/pdfGenerator.js, document
+// "quotation"): the layout, styles and wording are kept as they are there, typos included. Differences, because the data
+// differs: the sales person is the quotation's sales manager; the amounts are the server's, to the cent; the VAT label
+// uses the saved rate, not a hard-coded 18%. The one wording change the owner chose: the validity line names the last day.
+// The pro-forma invoice (the old document "proformaInvoice") is this same document under another name and number.
 // The company's details (app/company.ts), as this document lays them out.
 const sender = {
   address: company.street,
@@ -33,8 +32,8 @@ const warrantyTerms = [
   `* Anyone installing batteries that are not compatible with Solis will take the risk of warranty not being honored by the manufacturer company. Similarly we ${company.name} will also not issue replacements if Manufacturer does not advice us to offer this.`,
 ]
 
-const paymentTerms = [
-  "* This quotation is only valid for 3 days.",
+const paymentTerms = (documentName: string, validUntil: string) => [
+  `* This ${documentName} is valid until ${formatDate(validUntil)}.`,
   `* Cheques should be made payable to - ${company.legalName}`,
   `* Forward scanned copy of direct bank deposit slip to : ${company.email}`,
   `* For any querries contact our Accountnatnt on email - ${company.email}`,
@@ -56,6 +55,16 @@ const formatDate = (day: string) => {
   return `${month}/${date}/${year}`
 }
 
+// The last day a quotation is valid: its Valid until date, else 3 days after its own date.
+function lastValidDay({ quotationDate, validUntil }: Pick<Quotation, "quotationDate" | "validUntil">) {
+  if (validUntil) return validUntil
+
+  const day = new Date(`${quotationDate}T00:00:00Z`)
+  day.setUTCDate(day.getUTCDate() + 3)
+
+  return day.toISOString().slice(0, 10)
+}
+
 // The old address was one line, with the country's name added; the page passes "" for the company's own country (useAddressCountry).
 function documentAddress(customer: DocumentCustomer, countryName: string) {
   const address = [customer.houseNumber, customer.street, customer.city, customer.district].filter(Boolean).join(", ")
@@ -66,19 +75,16 @@ function documentAddress(customer: DocumentCustomer, countryName: string) {
 // The PDF can only draw PNG and JPEG images; anything else shows "N/A", as a missing image does.
 const drawableImage = (url: string | null) => (url && /\.(png|jpe?g)$/i.test(new URL(url).pathname) ? url : null)
 
-// countryName: the customer's country, by name (the PDF renders outside the app's data hooks).
-export function QuotationDocument({ quotation, countryName }: { quotation: Quotation; countryName: string }) {
-  const { customer, items } = quotation
-  const isVatApplicable = quotation.quotationDate >= VAT_FROM
-  const vatNumber = (isVatApplicable && customer.vatNumber) || "-"
+interface QuotationDocumentProps {
+  quotation: Quotation
+  // The customer's country, by name (the PDF renders outside the app's data hooks).
+  countryName: string
+  // Prints the quotation as a pro-forma invoice with this number.
+  proFormaNumber?: string
+}
 
-  const hasDiscounts = items.some((item) => item.discountType !== "none")
-
-  const descCol = hasDiscounts ? styles.qCol2 : styles.qCol2Wide
-
-  const amountCol = hasDiscounts ? styles.qCol8 : styles.qCol8Wide
-
-  const summaryLabelWidth = hasDiscounts ? "74%" : "66%"
+export function QuotationDocument({ quotation, countryName, proFormaNumber }: QuotationDocumentProps) {
+  const { items } = quotation
 
   // The old Subtotal is the lines after their discounts, before VAT.
   const afterDiscounts = quotation.subtotal - quotation.discountTotal
@@ -86,19 +92,132 @@ export function QuotationDocument({ quotation, countryName }: { quotation: Quota
   // Lines can have different rates (a product's own rate), so every rate on the quotation is named.
   const vatRate = [...new Set(items.map((item) => item.taxRate))].join("% / ")
 
-  const summaryRow = (label: string, value: number) => (
-    <View style={[styles.tableRow, styles.quoteTable]} wrap={false}>
-      <View style={[styles.tableCell, { width: summaryLabelWidth }]}>
-        <Text style={styles.summaryLabel}>{label}</Text>
-      </View>
-      <View style={[styles.tableCell, amountCol, { borderLeftWidth: 0 }]}>
-        <Text style={styles.summaryValue}>Rs. {formatNumber(value)}</Text>
-      </View>
-    </View>
+  return (
+    <QuotationFrame quotation={quotation} salesPerson={quotation.salesManager.name} countryName={countryName} proFormaNumber={proFormaNumber}>
+      <QuotationLines items={items}>
+        {items.length > 0 &&
+          (quotation.quotationDate >= VAT_FROM ? (
+            <View>
+              <QuotationSum isFirst label="Subtotal" value={afterDiscounts} />
+              <QuotationSum label={`${vatRate}% VAT`} value={quotation.taxTotal} />
+              <QuotationSum label="Total" value={quotation.grandTotal} />
+            </View>
+          ) : (
+            <QuotationSum label="Total" value={afterDiscounts} />
+          ))}
+      </QuotationLines>
+    </QuotationFrame>
   )
+}
+
+interface QuotationFrameProps {
+  quotation: Pick<Quotation, "quotationNumber" | "quotationDate" | "validUntil" | "paymentTerms" | "customer" | "items" | "terms">
+  salesPerson: string | undefined
+  // Printed when it isn't a sale.
+  invoiceType?: "Service" | "Warranty"
+  countryName: string
+  proFormaNumber?: string
+  children: ReactNode
+}
+
+// Everything around the tables, the same on a sale's, a repair's and a warranty claim's quotation (../RepairQuotations/
+// QuotationPaper.tsx): the letterhead, the customer, the quotation's details and the terms.
+export function QuotationFrame({ quotation, salesPerson, invoiceType, countryName, proFormaNumber, children }: QuotationFrameProps) {
+  const { customer, items } = quotation
+
+  const isVatApplicable = quotation.quotationDate >= VAT_FROM
+
+  const info: [string, string][] = [
+    ["Date", formatDate(quotation.quotationDate)],
+    [proFormaNumber ? "Pro-Forma Invoice No." : "Quotation No.", proFormaNumber ?? quotation.quotationNumber],
+    ...(invoiceType ? [["Invoice Type", invoiceType] satisfies [string, string]] : []),
+    ["Sales Person", salesPerson || "N/A"],
+    ["Payment Terms", paymentTermsLabel(quotation.paymentTerms)],
+    ["Customer Code", customer.code],
+    ["Customer VAT No.", (isVatApplicable && customer.vatNumber) || "-"],
+  ]
+
+  // The old cable line: only when the first product is a cable with a warranty.
+  const firstProduct = items[0]?.product
+
+  const cableWarranty = firstProduct?.category?.name === "DC & AC Cables" && firstProduct.warrantyMonths > 0 && printedWarranty(firstProduct.warrantyMonths)
 
   return (
-    <Document title={`${quotation.quotationNumber} ${customer.name}`}>
+    <QuotationPage
+      name={proFormaNumber ? `${proFormaNumber} Pro-Forma Invoice ${customer.name}` : `${quotation.quotationNumber} ${customer.name}`}
+      title={proFormaNumber ? "PRO-FORMA INVOICE" : "QUOTATION"}
+      info={info}
+      customer={customer}
+      countryName={countryName}
+      isVatApplicable={isVatApplicable}
+    >
+      {children}
+      {/* As in the old PDF, the warranty terms run on to the next page line by line, and the other blocks stay whole.
+          All are direct children: inside another View, react-pdf squeezes them onto the end of a full page. The empty
+          first one lets a page end right after the table without repeating the space above the terms on the next. */}
+      <View style={styles.notes}>
+        <View />
+        <Text style={styles.h2}>Terms and Conditions: Warranty</Text>
+        <Text>* Warranty covers manufacturing defects only.</Text>
+        {warrantyTerms.map((line) => (
+          <Text key={line} style={styles.notesText}>
+            {line}
+          </Text>
+        ))}
+        {cableWarranty && <Text style={styles.notesText}>* Suntree DC & AC cables - {cableWarranty}</Text>}
+        <View wrap={false}>
+          <Text style={[styles.h2, { marginTop: 10 }]}>Terms and Conditions: Payment</Text>
+          {paymentTerms(proFormaNumber ? "Pro-Forma Invoice" : "quotation", lastValidDay(quotation)).map((line) => (
+            <Text key={line} style={styles.notesText}>
+              {line}
+            </Text>
+          ))}
+        </View>
+        <View wrap={false}>
+          <Text style={[styles.h2, { marginTop: 10 }]}>Banking Information</Text>
+          {bankAccounts.map((line) => (
+            <Text key={line} style={styles.notesText}>
+              {line}
+            </Text>
+          ))}
+          <Text>{lastBankAccount}</Text>
+        </View>
+        <View wrap={false}>
+          <Text style={[styles.notesText, { marginTop: 10 }]}>
+            * Stock will be reserved on a *first-come, first-served basis* upon receipt of the *full payment*.
+          </Text>
+          <Text style={styles.notesText}>
+            * Once the payment is received and confirmed by {company.name}, the stock will be officially reserved for
+            your order.
+          </Text>
+        </View>
+        <Text style={styles.footer}>
+          This is a system generated{" "}
+          <Text style={{ textTransform: "capitalize" }}>{proFormaNumber ? "pro-forma invoice" : "quotation"}</Text>.
+          Signature is not required.
+        </Text>
+      </View>
+    </QuotationPage>
+  )
+}
+
+interface QuotationPageProps {
+  // The PDF's own title, shown by the browser.
+  name: string
+  // The printed heading.
+  title: string
+  // The box of rows under it.
+  info: [string, string][]
+  customer: DocumentCustomer
+  countryName: string
+  isVatApplicable: boolean
+  children: ReactNode
+}
+
+// The letterhead, the customer and the details: also the top of a credit note (../CreditNotes/CreditNoteDocument.tsx).
+export function QuotationPage({ name, title, info, customer, countryName, isVatApplicable, children }: QuotationPageProps) {
+  return (
+    <Document title={name}>
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
           {/* The old letterhead logo, from public/ (PNG: the PDF can't draw the app's WebP logo). */}
@@ -128,133 +247,98 @@ export function QuotationDocument({ quotation, countryName }: { quotation: Quota
             </View>
           </View>
           <View style={{ marginTop: -40 }}>
-            <Text style={{ marginBottom: 5, fontSize: 15 }}>QUOTATION</Text>
-            <View style={styles.row}>
-              <Text style={styles.cell1}>Date</Text>
-              <Text style={styles.cell2}>{formatDate(quotation.quotationDate)}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.cell1}>Quotation No.</Text>
-              <Text style={styles.cell2}>{quotation.quotationNumber}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.cell1}>Sales Person</Text>
-              <Text style={styles.cell2}>{quotation.salesManager.name || "N/A"}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.cell1}>Customer Code</Text>
-              <Text style={styles.cell2}>{customer.code}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.cell1}>Customer VAT No.</Text>
-              <Text style={styles.cell2}>{vatNumber}</Text>
-            </View>
-          </View>
-        </View>
-        <View style={styles.table}>
-          <View style={[styles.tableHeader, styles.quoteTable]}>
-            <Text style={[styles.headerCell, styles.qCol1]}>#</Text>
-            <Text style={[styles.headerCell, descCol]}>Item Description</Text>
-            <Text style={[styles.headerCell, styles.qCol3]}>Image</Text>
-            <Text style={[styles.headerCell, styles.qCol4]}>Qty.</Text>
-            <Text style={[styles.headerCell, styles.qCol5]}>Unit Price (LKR)</Text>
-            {hasDiscounts && <Text style={[styles.headerCell, styles.qCol7]}>Total Discount (LKR)</Text>}
-            <Text style={[styles.headerCell, amountCol, { borderRightWidth: 0 }]}>Amount (LKR)</Text>
-          </View>
-          {items.map((item, index) => {
-            const imageSrc = drawableImage(item.product.imageUrl)
-            return (
-              <View style={[styles.tableRow, styles.quoteTable]} wrap={false} key={item.id}>
-                <Text style={[styles.tableCell, styles.qCol1]}>{index + 1}</Text>
-                <View style={[styles.tableCell, descCol]}>
-                  <Text>{item.description}</Text>
-                  {item.product.description && <Text>{item.product.description}</Text>}
-                  <Text>{item.product.sku}</Text>
-                </View>
-                <View style={[styles.tableCell, styles.qCol3]}>
-                  {imageSrc ? (
-                    <Image src={imageSrc} style={{ marginHorizontal: "auto", width: 32, height: 32 }} />
-                  ) : (
-                    <Text>N/A</Text>
-                  )}
-                </View>
-                <Text style={[styles.tableCell, styles.qCol4]}>{item.quantity}</Text>
-                <Text style={[styles.tableCell, styles.qCol5]}>{formatNumber(item.unitPrice)}</Text>
-                {hasDiscounts && (
-                  <Text style={[styles.tableCell, styles.qCol7]}>
-                    {item.discountType === "none" ? "-" : formatNumber(item.discountAmount)}
-                  </Text>
-                )}
-                <Text style={[styles.tableCell, amountCol]}>{formatNumber(item.subtotal - item.discountAmount)}</Text>
-              </View>
-            )
-          })}
-          {items.length > 0 &&
-            (isVatApplicable ? (
-              <View>
-                {summaryRow("Subtotal", afterDiscounts)}
-                {summaryRow(`${vatRate}% VAT`, quotation.taxTotal)}
-                {summaryRow("Total", quotation.grandTotal)}
-              </View>
-            ) : (
-              <View>
-                <View style={styles.tableRow} wrap={false}>
-                  <View style={[styles.tableCell, { width: summaryLabelWidth }]}>
-                    <Text style={styles.summaryLabel}>Total</Text>
-                  </View>
-                  <View style={[styles.tableCell, amountCol, { borderLeftWidth: 0 }]}>
-                    <Text style={styles.summaryValue}>Rs. {formatNumber(afterDiscounts)}</Text>
-                  </View>
-                </View>
+            <Text style={{ marginBottom: 5, fontSize: 15 }}>{title}</Text>
+            {info.map(([label, value]) => (
+              <View key={label} style={styles.row}>
+                <Text style={styles.cell1}>{label}</Text>
+                <Text style={styles.cell2}>{value}</Text>
               </View>
             ))}
-        </View>
-        <View style={styles.notes}>
-          <View>
-            <View wrap={false}>
-              <Text style={styles.h2}>Terms and Conditions: Warranty</Text>
-              <Text>* Warranty covers manufacturing defects only.</Text>
-              {warrantyTerms.map((line) => (
-                <Text key={line} style={styles.notesText}>
-                  {line}
-                </Text>
-              ))}
-            </View>
-            <View wrap={false}>
-              <Text style={[styles.h2, { marginTop: 10 }]}>Terms and Conditions: Payment</Text>
-              {paymentTerms.map((line) => (
-                <Text key={line} style={styles.notesText}>
-                  {line}
-                </Text>
-              ))}
-            </View>
-            <View wrap={false}>
-              <Text style={[styles.h2, { marginTop: 10 }]}>Banking Information</Text>
-              {bankAccounts.map((line) => (
-                <Text key={line} style={styles.notesText}>
-                  {line}
-                </Text>
-              ))}
-              <Text>{lastBankAccount}</Text>
-            </View>
-            <View wrap={false}>
-              <Text style={[styles.notesText, { marginTop: 10 }]}>
-                * Stock will be reserved on a *first-come, first-served basis* upon receipt of the *full payment*.
-              </Text>
-              <Text style={styles.notesText}>
-                * Once the payment is received and confirmed by {company.name}, the stock will be officially reserved for
-                your order.
-              </Text>
-            </View>
           </View>
-          <Text style={styles.footer}>
-            This is a system generated <Text style={{ textTransform: "capitalize" }}>quotation</Text>. Signature is not
-            required.
-          </Text>
         </View>
+        {children}
         <Text style={styles.pageNumber} fixed render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />
       </Page>
     </Document>
+  )
+}
+
+interface QuotationLinesProps {
+  items: QuotationItem[]
+  // One more line, for a charge that isn't a product.
+  charge?: { label: string; amount: number }
+  // The sums under the lines.
+  children?: ReactNode
+}
+
+// The table of the products quoted.
+export function QuotationLines({ items, charge, children }: QuotationLinesProps) {
+  const hasDiscounts = items.some((item) => item.discountType !== "none")
+
+  const descCol = hasDiscounts ? styles.qCol2 : styles.qCol2Wide
+
+  const amountCol = hasDiscounts ? styles.qCol8 : styles.qCol8Wide
+
+  return (
+    <View style={styles.table}>
+      <View style={[styles.tableHeader, styles.quoteTable]}>
+        <Text style={[styles.headerCell, styles.qCol1]}>#</Text>
+        <Text style={[styles.headerCell, descCol]}>Item Description</Text>
+        <Text style={[styles.headerCell, styles.qCol3]}>Image</Text>
+        <Text style={[styles.headerCell, styles.qCol4]}>Qty.</Text>
+        <Text style={[styles.headerCell, styles.qCol5]}>Unit Price (LKR)</Text>
+        {hasDiscounts && <Text style={[styles.headerCell, styles.qCol7]}>Total Discount (LKR)</Text>}
+        <Text style={[styles.headerCell, amountCol, { borderRightWidth: 0 }]}>Amount (LKR)</Text>
+      </View>
+      {items.map((item, index) => {
+        const imageSrc = drawableImage(item.product.imageUrl)
+
+        return (
+          <View style={[styles.tableRow, styles.quoteTable]} wrap={false} key={item.id}>
+            <Text style={[styles.tableCell, styles.qCol1]}>{index + 1}</Text>
+            <View style={[styles.tableCell, descCol]}>
+              <Text>{item.description}</Text>
+              {item.product.description && <Text>{item.product.description}</Text>}
+              <Text>{item.product.sku}</Text>
+              {item.product.category?.name.includes("Inverter") && item.product.warrantyMonths > 0 && (
+                <Text>Warranty Period - {printedWarranty(item.product.warrantyMonths)}</Text>
+              )}
+            </View>
+            <View style={[styles.tableCell, styles.qCol3]}>
+              {imageSrc ? <Image src={imageSrc} style={{ marginHorizontal: "auto", width: 32, height: 32 }} /> : <Text>N/A</Text>}
+            </View>
+            <Text style={[styles.tableCell, styles.qCol4]}>{item.quantity}</Text>
+            <Text style={[styles.tableCell, styles.qCol5]}>{formatNumber(item.unitPrice)}</Text>
+            {hasDiscounts && (
+              <Text style={[styles.tableCell, styles.qCol7]}>{item.discountType === "none" ? "-" : formatNumber(item.discountAmount)}</Text>
+            )}
+            <Text style={[styles.tableCell, amountCol]}>{formatNumber(item.subtotal - item.discountAmount)}</Text>
+          </View>
+        )
+      })}
+      {charge && (
+        <View style={[styles.tableRow, styles.quoteTable]} wrap={false}>
+          <Text style={[styles.tableCell, styles.qCol1]}>{items.length + 1}</Text>
+          <Text style={[styles.tableCell, descCol]}>{charge.label}</Text>
+          <Text style={[styles.tableCell, styles.qCol3]}>N/A</Text>
+          <Text style={[styles.tableCell, styles.qCol4]}>1</Text>
+          <Text style={[styles.tableCell, styles.qCol5]}>{formatNumber(charge.amount)}</Text>
+          {hasDiscounts && <Text style={[styles.tableCell, styles.qCol7]}>-</Text>}
+          <Text style={[styles.tableCell, amountCol]}>{formatNumber(charge.amount)}</Text>
+        </View>
+      )}
+      {children}
+    </View>
+  )
+}
+
+// The first of several stays on a page that ends inside it, as in the old PDF; the others go to the next page whole.
+export function QuotationSum({ label, value, isFirst = false }: { label: string; value: number; isFirst?: boolean }) {
+  return (
+    <View style={[styles.tableRow, styles.summaryRow, styles.quoteTable]} wrap={isFirst}>
+      <Text style={[styles.tableCell, styles.summaryLabel]}>{label}</Text>
+      <Text style={[styles.tableCell, styles.summaryValue]}>Rs. {formatNumber(value)}</Text>
+    </View>
   )
 }
 
@@ -363,16 +447,22 @@ const styles = StyleSheet.create({
   quoteTable: {
     justifyContent: "flex-start",
   },
-  summaryLabel: {
-    textAlign: "right",
+  summaryRow: {
     width: "100%",
+  },
+  summaryLabel: {
+    width: "58%",
+    textAlign: "left",
     textTransform: "uppercase",
-    fontSize: 11,
+    fontSize: 9,
+    paddingLeft: 2,
   },
   summaryValue: {
+    width: "42%",
     textAlign: "right",
-    width: "100%",
-    fontSize: 11,
+    fontSize: 9,
+    borderLeftWidth: 0,
+    paddingRight: 4,
   },
   tableHeader: {
     flexDirection: "row",

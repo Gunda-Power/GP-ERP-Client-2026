@@ -31,7 +31,7 @@ import { useTotalsCheck } from "@/pages/MoneyDocuments/totalsCheck"
 import type { DocumentAmounts } from "@/pages/MoneyDocuments/documentAmounts"
 import { useProducts } from "@/pages/Products/api"
 import { useCreateQuotation, useQuotation, useSalesManagers } from "./api"
-import { hasSpecialPrice, type NewQuotation, type Quotation, type SalesManager } from "./types"
+import { hasSpecialPrice, paymentTermsLabels, type NewQuotation, type Quotation, type SalesManager } from "./types"
 
 const backCardClass = "absolute inset-x-0 top-0 h-14 overflow-hidden rounded-2xl shadow-md shadow-primary/20"
 const backCardFadeClass = "h-full bg-linear-to-r from-transparent via-card/35 to-card/70"
@@ -45,6 +45,8 @@ const schema = z
     customerId: z.string().min(1, "Choose a customer"),
     salesManagerId: z.string().min(1, "Choose a sales manager"),
     quotationDate: z.string().min(1, "Date is required"),
+    // "" only on a quotation saved without them, which prints "On Delivery" until they are chosen.
+    paymentTerms: z.enum(["", "cashOnDelivery", "advancePayment"]),
     expires: z.boolean(),
     validUntil: z.string(),
     notes: z.string().trim().max(2000),
@@ -63,7 +65,7 @@ const schema = z
 const extras = {
   validUntil: { label: "Valid until", hint: "" },
   deliveryLocation: { label: "Delivery location", hint: "Site or address" },
-  terms: { label: "Terms", hint: "Printed on the quotation" },
+  terms: { label: "Terms", hint: "Kept with the quotation, not printed" },
   notes: { label: "Notes", hint: "Only the team sees these" },
 }
 
@@ -176,6 +178,7 @@ export function QuotationForm({ title, submitLabel, back, pending, salesManagers
       // Not on the form: a new quotation is dated today in the company's timezone (YYYY-MM-DD), and an edit keeps the
       // saved date. Still a form value, because "Valid until" can't be before it.
       quotationDate: quotation?.quotationDate ?? today,
+      paymentTerms: source?.paymentTerms ?? (quotation ? "" : "cashOnDelivery"),
       expires: Boolean(source?.validUntil),
       validUntil: copy ? copy.validUntil : (quotation?.validUntil ?? ""),
       notes: source?.notes ?? "",
@@ -264,6 +267,7 @@ export function QuotationForm({ title, submitLabel, back, pending, salesManagers
       salesManagerId: values.salesManagerId,
       quotationDate: values.quotationDate,
       validUntil: values.expires ? values.validUntil : null,
+      paymentTerms: values.paymentTerms || undefined,
       notes: values.notes || null,
       terms: values.terms || null,
       deliveryLocation: values.deliveryLocation || null,
@@ -415,6 +419,32 @@ export function QuotationForm({ title, submitLabel, back, pending, salesManagers
                                 {managerOptions.map((manager) => (
                                   <SelectItem key={manager.id} value={manager.id}>
                                     {manager.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </dd>
+                    <dt className="text-muted-foreground">Payment terms</dt>
+                    <dd>
+                      <FormField
+                        control={form.control}
+                        name="paymentTerms"
+                        render={({ field }) => (
+                          <FormItem>
+                            <Select value={field.value} onValueChange={field.onChange}>
+                              <FormControl>
+                                <SelectTrigger ref={field.ref} aria-label="Payment terms" className={cn(fillable, "w-full")}>
+                                  <SelectValue placeholder="On Delivery" />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                {Object.entries(paymentTermsLabels).map(([value, label]) => (
+                                  <SelectItem key={value} value={value}>
+                                    {label}
                                   </SelectItem>
                                 ))}
                               </SelectContent>

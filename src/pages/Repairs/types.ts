@@ -1,5 +1,6 @@
 import type { InvoiceStatus } from "@/pages/MoneyDocuments/Invoices/types"
 import type { JobQuotation } from "@/pages/MoneyDocuments/RepairQuotations/types"
+import type { ReceivedItem } from "@/pages/MoneyDocuments/RepairInvoices/types"
 import type { RepairJobEvent, RepairReceivedNoteStatus } from "@/pages/RepairReceivedNotes/types"
 
 // Mirrors RepairStatus in GP-ERP-Server/prisma/schema.prisma (docs/plans/after-sales.md, D19–D21): a repair is made in
@@ -50,7 +51,8 @@ export interface RepairSummary {
   // "2026-12-08"
   reportDate: string
   technicianId: string
-  technician: Person
+  // The phone and email are printed.
+  technician: Person & { phone: string | null; email: string }
   errorDescription: string | null
   // What was done, in words.
   repairTypes: string[]
@@ -73,7 +75,7 @@ export interface RepairPart {
   id: number
   lineNo: number
   productId: string
-  product: { sku: string; title: string }
+  product: { sku: string; title: string; description: string | null }
   // The product's tracking type when the part was added. A serial part needs a unit scanned for each before Complete;
   // a quantity part may have some.
   trackingType: "quantity" | "serial"
@@ -84,7 +86,8 @@ export interface RepairPart {
 }
 
 export interface Repair extends Omit<RepairSummary, "repairReceivedNote"> {
-  repairReceivedNote: RepairNoteSummary & {
+  repairReceivedNote: Omit<RepairNoteSummary, "items"> & {
+    items: ReceivedItem[]
     receivedAt: string
     oldInvoiceId: number | null
     oldInvoiceNumber: string | null

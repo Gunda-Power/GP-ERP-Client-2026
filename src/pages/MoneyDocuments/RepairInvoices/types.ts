@@ -16,6 +16,15 @@ interface Person {
   name: string
 }
 
+// An item the customer brought in, as the printed documents show it.
+export interface ReceivedItem {
+  model: string
+  serialNumber: string | null
+  category: string | null
+  // null when it isn't a GP model.
+  product: { sku: string } | null
+}
+
 // What a repair invoice shows of its repair and the repair's received note.
 export interface RepairInvoiceRepair {
   id: number
@@ -84,13 +93,16 @@ export interface RepairInvoice extends Omit<RepairInvoiceSummary, "customer" | "
   customer: InvoiceCustomer
   // One line per spare part of the repair, in its order.
   items: InvoiceItem[]
-  repair: RepairInvoiceRepair & {
+  repair: Omit<RepairInvoiceRepair, "repairReceivedNote"> & {
     reportDate: string
     technician: Person
     errorDescription: string | null
     repairTypes: string[]
     completedAt: string | null
-    repairReceivedNote: RepairInvoiceRepair["repairReceivedNote"] & {
+    repairReceivedNote: Omit<RepairInvoiceRepair["repairReceivedNote"], "items"> & {
+      items: ReceivedItem[]
+      // The invoice the item was sold on, when known.
+      oldInvoiceNumber: string | null
       receivedAt: string
       customerPhone: string | null
       // A GP item brought in by someone who isn't the customer.
@@ -165,11 +177,11 @@ export function agreedAmounts(
   }
 }
 
-// The company's details (app/company.ts) as the printed repair invoice (RepairInvoiceDocument.tsx) and its page lay them out.
+// The company's details (app/company.ts) as the printed invoices (../Invoices/InvoiceDocument.tsx) and the pages lay them out.
 export const supplier = {
   tin: company.tin,
   name: company.legalName,
-  address: `${company.street}, ${company.city}, ${company.country}`,
+  address: `No.${company.street}, ${company.city}, ${company.country}`,
   tel: company.phones,
   email: company.email,
   placeOfSupply: company.placeOfSupply,

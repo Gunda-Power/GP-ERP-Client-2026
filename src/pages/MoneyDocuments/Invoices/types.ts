@@ -1,6 +1,6 @@
 import type { TrackingType } from "@/pages/Products/types"
 import type { VatMethod } from "@/pages/MoneyDocuments/documentAmounts"
-import type { DiscountType, QuotationItemInput, QuotationStatus, SalesManager } from "@/pages/MoneyDocuments/Quotations/types"
+import type { DiscountType, PaymentTerms, QuotationItemInput, QuotationStatus, SalesManager } from "@/pages/MoneyDocuments/Quotations/types"
 import type { DeliveryNoteStatus } from "@/pages/DeliveryNotes/types"
 import type { Approval } from "@/pages/InternalRequisitions/types"
 import type { CreditNoteStatus, CreditNoteType } from "@/pages/MoneyDocuments/CreditNotes/types"
@@ -98,7 +98,7 @@ export interface InvoiceItem {
   id: number
   lineNo: number
   productId: string
-  product: { sku: string; title: string; description: string | null; imageUrl: string | null; warrantyMonths: number }
+  product: { sku: string; title: string; description: string | null; imageUrl: string | null; warrantyMonths: number; category: { name: string } }
   // The product's tracking type when the line was made: a draft keeps it if the product's changes later. A serial line
   // needs a scanned unit for each before finalizing; a quantity line may have some.
   trackingType: TrackingType
@@ -140,6 +140,79 @@ export interface InvoiceSerialPick {
   }
   // Came back on an approved credit note: it may be in stock or sold to someone else now.
   isReturned?: boolean
+}
+
+// A unit's accessories after its serial number, worded as the old system's documents worded each product category. An
+// accessory it didn't know prints with its own name.
+export function accessoryText(category: string, accessories: InvoiceSerialPick["serialItem"]["accessories"]) {
+  const serialsOf = (name: RegExp) => accessories.filter(({ accessory }) => name.test(accessory.name)).map(({ serialNumber }) => serialNumber)
+
+  if (category === "Solar Air Conditioners") return accessories.map(({ serialNumber }) => `(${serialNumber})`).join(" ")
+
+  if (category.startsWith("System Package")) {
+    const [wifi, batteries, panels] = [serialsOf(/wi-?fi/i), serialsOf(/battery/i), serialsOf(/panel/i)]
+
+    return [
+      wifi.length > 0 && `(WiFi Stick Serial: ${wifi.join(", ")})`,
+      batteries.length > 0 && `Battery S/N: ${batteries.join(", ")}`,
+      panels.length > 0 && `Panel S/Ns: ${panels.join(", ")}`,
+    ]
+      .filter(Boolean)
+      .join(" | ")
+  }
+
+  return accessories
+    .map(({ accessory, serialNumber }) => `(${/wi-?fi/i.test(accessory.name) ? "WiFi Stick" : accessory.name} Serial: ${serialNumber})`)
+    .join(" ")
+}
+
+// The width of each character in the two fonts of the printed documents, in thousandths of the font size.
+const characterWidths = {
+  helvetica: {
+    222: "ijl",
+    278: " ,./:;It",
+    333: "()-r",
+    500: "Jckvsxyz",
+    611: "FTZ",
+    667: "ABEKPSVXY",
+    722: "CDHNRUw",
+    778: "GOQ",
+    833: "Mm",
+    944: "W",
+  },
+  times: {
+    250: " ,.",
+    278: "/:;ijlt",
+    333: "()-Ifr",
+    389: "Js",
+    444: "acez",
+    556: "FPS",
+    611: "ELTZ",
+    667: "BCR",
+    722: "ADGHKNOQUVXYw",
+    778: "m",
+    889: "M",
+    944: "W",
+  },
+}
+
+// Every other character, the digits among them.
+const otherWidths = { helvetica: 556, times: 500 }
+
+// Whether an item's serial numbers fit on one row of the printed list. The old PDFs centred one row beside the item and
+// put several at its top, and the current react-pdf can't tell the two apart.
+export function serialsFitOneRow(serials: string[], font: keyof typeof characterWidths, fontSize: number, rowWidth: number) {
+  const widths = Object.entries(characterWidths[font])
+
+  const characterWidth = (character: string) => Number(widths.find(([, characters]) => characters.includes(character))?.[0] ?? otherWidths[font])
+
+  // Each has 7pt of space after it.
+  const width = serials.reduce(
+    (total, serial) => total + 7 + [...serial].reduce((sum, character) => sum + (characterWidth(character) * fontSize) / 1000, 0),
+    0,
+  )
+
+  return width <= rowWidth
 }
 
 // One scan on a draft: a known unit's serial, an accessory serial or a pallet number. With newSerialProductId, `code` is
@@ -220,6 +293,8 @@ export interface InvoiceSummary {
   oldSerialItemId: number | null
   oldSerialNumber: string | null
   productModel: string | null
+  // The quotation's, or chosen on an invoice without one; null: made without them ("On Delivery").
+  paymentTerms: PaymentTerms | null
   deliveryLocation: string | null
   paymentMethod: PaymentMethod | null
   paymentDetails: string | null
@@ -342,6 +417,7 @@ export interface NewInvoice extends InvoiceFields {
 export interface NewDirectInvoice extends InvoiceFields {
   customerId: string
   salesManagerId: string
+  paymentTerms: PaymentTerms
   deliveryLocation: string | null
 }
 
